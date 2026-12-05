@@ -13,6 +13,8 @@ export type Role = "giver" | "guesser";
 export interface Player {
   id: string;
   name: string;
+  /** Joueur tenu par Claude. */
+  ai?: boolean;
 }
 
 export interface Subject {
@@ -31,6 +33,8 @@ export interface Exchange {
   /** Le donneur a utilisé le changement de main gratuit avant de répondre. */
   swapped: boolean;
   action?: GuessAction;
+  /** Ce que le devineur pense à voix haute (écrit), dans les parties avec Claude. */
+  notes?: string[];
 }
 
 export type OutcomeType = "correct" | "wrong" | "eliminated_target";
@@ -81,6 +85,10 @@ export interface GameState {
   history: Round[];
   hands: Record<string, Hands>;
   decks: Decks;
+  /** Partie contre Claude. */
+  vsClaude?: boolean;
+  /** Dernière erreur de Claude (affichée avec un bouton « Réessayer »). */
+  aiError?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -88,11 +96,12 @@ export interface GameState {
 
 export type ClientAction =
   | { type: "start" }
-  | { type: "play_question"; card: string }
+  | { type: "play_question"; card: string; note?: string }
   | { type: "play_answer"; card: string }
   | { type: "swap_hand" }
-  | { type: "eliminate"; index: number }
-  | { type: "call"; index: number }
+  | { type: "eliminate"; index: number; note?: string }
+  | { type: "call"; index: number; note?: string }
+  | { type: "retry_ai" }
   | { type: "next_round" }
   | { type: "restart" }
   | { type: "rename"; name: string };
@@ -124,6 +133,10 @@ export interface PlayerView {
   myHand: string[];
   current: RoundView | null;
   history: RoundView[];
+  vsClaude: boolean;
+  /** Claude doit jouer maintenant. */
+  aiTurn: boolean;
+  aiError: string | null;
 }
 
 export type ServerMessage =

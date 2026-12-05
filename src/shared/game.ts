@@ -21,6 +21,9 @@ export const MAX_EXCHANGES = SUBJECTS_PER_ROUND - 1;
 export const FREE_SWAPS_PER_GAME = 1;
 export const MAX_STARS = TOTAL_ROUNDS * (SUBJECTS_PER_ROUND - 1);
 export const MAX_NAME_LENGTH = 24;
+export const MAX_NOTE_LENGTH = 280;
+export const CLAUDE_ID = "claude";
+export const CLAUDE_NAME = "Claude";
 
 export type Rng = () => number;
 
@@ -79,8 +82,33 @@ export function addPlayer(state: GameState, player: Player): boolean {
   const existing = state.players.find((p) => p.id === player.id);
   if (existing) return true;
   if (state.players.length >= 2) return false;
-  state.players.push({ id: player.id, name: cleanName(player.name) });
+  state.players.push({ id: player.id, name: player.ai ? player.name : cleanName(player.name), ...(player.ai ? { ai: true } : {}) });
   return true;
+}
+
+/** Crée une partie où Claude est déjà assis à la table. */
+export function createClaudeGame(code: string, now: number, rng: Rng, data: CardData = defaultCards): GameState {
+  const g = createGame(code, now, rng, data);
+  g.vsClaude = true;
+  addPlayer(g, { id: CLAUDE_ID, name: CLAUDE_NAME, ai: true });
+  return g;
+}
+
+function addNote(ex: { notes?: string[] }, note: string | undefined) {
+  const n = note?.replace(/\s+/g, " ").trim().slice(0, MAX_NOTE_LENGTH);
+  if (n) (ex.notes ??= []).push(n);
+}
+
+export type AIDecision = "ask" | "answer" | "guess";
+
+/** La décision que Claude doit prendre maintenant, s'il y en a une. */
+export function pendingAI(state: GameState): AIDecision | null {
+  const r = state.current;
+  if (!state.vsClaude || !r || state.aiError) return null;
+  if (state.phase === "awaiting_question" && r.guesserId === CLAUDE_ID) return "ask";
+  if (state.phase === "awaiting_answer" && r.giverId === CLAUDE_ID) return "answer";
+  if (state.phase === "awaiting_guess" && r.guesserId === CLAUDE_ID) return "guess";
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -205,7 +233,12 @@ export function applyAction(
   if (!player) throw new GameError("Tu ne fais pas partie de cette partie.");
 
   if (action.type === "rename") {
-    player.name = cleanName(action.name);
+    if (!player.ai) player.name = cleanName(action.name);
+    return;
+  }
+
+  if (action.type === "retry_ai") {
+    state.aiError = null;
     return;
   }
 
@@ -227,7 +260,9 @@ export function applyAction(
       if (role !== "guesser") throw new GameError("C'est au devineur de poser une question.");
       if (!removeCard(handsOf(state, playerId).questions, action.card)) throw new GameError("Cette carte n'est pas dans ta main.");
       d.questionDiscard.push(action.card);
-      round.exchanges.push({ question: action.card, answer: null, swapped: false });
+      const exchange: Round["exchanges"][number] = { question: action.card, answer: null, swapped: false };
+      addNote(exchange, action.note);
+      round.exchanges.push(exchange);
       state.phase = "awaiting_answer";
       return;
     }
@@ -265,9 +300,12 @@ export function applyAction(
       const subject = round.subjects[action.index];
       if (!subject || subject.eliminated) throw new GameError("Ce sujet n'est plus sur la table.");
       const ex = round.exchanges[round.exchanges.length - 1];
+      if (action.type === "eliminate" && mustCall(round)) {
+        throw new GameError("Dernier échange : choisis la cible parmi les deux sujets restants.");
+      }
+      addNote(ex, action.note);
 
       if (action.type === "eliminate") {
-        if (mustCall(round)) throw new GameError("Dernier échange : choisis la cible parmi les deux sujets restants.");
         ex.action = { type: "eliminate", index: action.index };
         subject.eliminated = true;
         if (action.index === round.targetIndex) {
@@ -304,9 +342,10 @@ export function applyAction(
 
     case "restart": {
       if (state.phase !== "game_end") throw new GameError("La partie n'est pas terminée.");
-      const players = state.players;
+      const { players, vsClaude } = state;
       Object.assign(state, createGame(state.code, Date.now(), rng, data));
       state.players = players;
+      state.vsClaude = vsClaude;
       state.firstGiverId = players[Math.floor(rng() * 2)].id;
       startRound(state, 1, rng, data);
       return;
@@ -328,7 +367,7 @@ function roundView(round: Round, viewerId: string, finished: boolean): RoundView
     guesserId: round.guesserId,
     subjects: round.subjects.map((s) => ({ ...s })),
     targetIndex: revealTarget ? round.targetIndex : null,
-    exchanges: round.exchanges.map((e) => ({ ...e, action: e.action && { ...e.action } })),
+    exchanges: round.exchanges.map((e) => ({ ...e, action: e.action && { ...e.action }, notes: e.notes?.slice() })),
     outcome: round.outcome ? { ...round.outcome } : null,
     giverHandAtEnd: finished && round.giverHandAtEnd ? round.giverHandAtEnd.slice() : null,
   };
@@ -346,7 +385,7 @@ export function viewFor(state: GameState, viewerId: string, connected: Set<strin
   return {
     code: state.code,
     meId: viewerId,
-    players: state.players.map((p) => ({ ...p, connected: connected.has(p.id) })),
+    players: state.players.map((p) => ({ ...p, connected: p.ai || connected.has(p.id) })),
     phase: state.phase,
     roundNumber: state.roundNumber,
     totalRounds: TOTAL_ROUNDS,
@@ -357,6 +396,9 @@ export function viewFor(state: GameState, viewerId: string, connected: Set<strin
     myHand,
     current: round ? roundView(round, viewerId, finished) : null,
     history: state.history.map((r) => roundView(r, viewerId, true)),
+    vsClaude: !!state.vsClaude,
+    aiTurn: pendingAI(state) !== null,
+    aiError: state.aiError ?? null,
   };
 }
 

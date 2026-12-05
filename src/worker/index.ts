@@ -1,5 +1,8 @@
 import { isValidCode, randomCode } from "../shared/code";
 
+import { claudeAvailable } from "./room";
+
+export { ClaudeQuota } from "./quota";
 export { GameRoom } from "./room";
 
 function room(env: Env, code: string) {
@@ -10,11 +13,20 @@ export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
 
-    // POST /api/rooms → crée une partie et renvoie son code.
+    // GET /api/config → fonctionnalités disponibles.
+    if (url.pathname === "/api/config") {
+      return Response.json({ claude: claudeAvailable(env) });
+    }
+
+    // POST /api/rooms[?claude=1] → crée une partie (éventuellement avec Claude) et renvoie son code.
     if (url.pathname === "/api/rooms" && request.method === "POST") {
+      const vsClaude = url.searchParams.get("claude") === "1";
+      if (vsClaude && !claudeAvailable(env)) return new Response("Claude n'est pas disponible", { status: 503 });
       for (let attempt = 0; attempt < 20; attempt++) {
         const code = randomCode();
-        const res = await room(env, code).fetch(`https://room/init?code=${code}`, { method: "POST" });
+        const res = await room(env, code).fetch(`https://room/init?code=${code}${vsClaude ? "&claude=1" : ""}`, {
+          method: "POST",
+        });
         if (res.ok) return Response.json({ code });
       }
       return new Response("Impossible de créer une partie", { status: 503 });

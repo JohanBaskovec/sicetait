@@ -4,14 +4,26 @@
   "name": "sicetait",
   "main": "./src/worker/index.ts",
   "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
   "durable_objects": {
-    "bindings": [{ "name": "ROOMS", "class_name": "GameRoom" }]
+    "bindings": [
+      { "name": "ROOMS", "class_name": "GameRoom" },
+      { "name": "QUOTA", "class_name": "ClaudeQuota" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["GameRoom"] },
+    { "tag": "v2", "new_sqlite_classes": ["ClaudeQuota"] }
+  ],
+  // Jouer avec Claude : la clé API est un secret (ANTHROPIC_API_KEY), pas une variable.
+  "vars": {
+    "CLAUDE_MODEL": "claude-opus-5-5",
+    "CLAUDE_DAILY_CALL_LIMIT": "300"
+  },
   "observability": { "enabled": true },
 
   "env": {
@@ -19,7 +31,14 @@
     // Déployée depuis les autres branches (`npm run deploy:preview`).
     "preview": {
       "durable_objects": {
-        "bindings": [{ "name": "ROOMS", "class_name": "GameRoom" }]
+        "bindings": [
+          { "name": "ROOMS", "class_name": "GameRoom" },
+          { "name": "QUOTA", "class_name": "ClaudeQuota" }
+        ]
+      },
+      "vars": {
+        "CLAUDE_MODEL": "claude-opus-5-5",
+        "CLAUDE_DAILY_CALL_LIMIT": "100"
       }
     }
   }

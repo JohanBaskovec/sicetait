@@ -71,6 +71,12 @@
       </li>
       <li>Score maximum : 18 étoiles.</li>
     </ul>
+
+    <h3>Jouer avec Claude</h3>
+    <ul>
+      <li>Pas de partenaire sous la main ? Claude peut jouer avec toi, en alternant les rôles comme un humain.</li>
+      <li>Quand Claude devine, il écrit ce qu'il pense à voix haute. Quand c'est toi qui devines, écris tes pensées dans le petit champ : Claude les lit pour choisir sa carte suivante.</li>
+    </ul>
   </div>
 </div>
 

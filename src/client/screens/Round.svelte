@@ -20,7 +20,12 @@
   const forced = $derived(mustCall(round));
   const lastExchange = $derived(round.exchanges.at(-1));
 
+  const partnerIsClaude = $derived(view.vsClaude);
+  const claudeThinking = $derived(view.aiTurn && !view.aiError);
+
   let selected = $state<string | null>(null);
+  /** Pensée écrite du devineur humain, lue par Claude. */
+  let note = $state("");
   let confirm = $state<{ type: "eliminate" | "call"; index: number } | null>(null);
   let confirmSwap = $state(false);
 
@@ -80,13 +85,19 @@
 
   function playSelected() {
     if (!selected) return;
-    send(isGiver ? { type: "play_answer", card: selected } : { type: "play_question", card: selected });
+    send(
+      isGiver
+        ? { type: "play_answer", card: selected }
+        : { type: "play_question", card: selected, ...(note.trim() ? { note } : {}) },
+    );
     selected = null;
+    if (!isGiver) note = "";
   }
 
   function doConfirm() {
-    if (confirm) send({ type: confirm.type, index: confirm.index });
+    if (confirm) send({ type: confirm.type, index: confirm.index, ...(note.trim() ? { note } : {}) });
     confirm = null;
+    note = "";
   }
 </script>
 
@@ -111,7 +122,7 @@
   </section>
 
   <div class="status" class:mine={myTurn} aria-live="polite">
-    <p>{prompt}</p>
+    <p class:thinking={claudeThinking}>{claudeThinking ? "✦ " : ""}{prompt}</p>
     {#if view.phase !== "awaiting_question" || round.exchanges.length > 0}
       <p class="stake">En jeu : <Stars count={stake} /></p>
     {:else}
@@ -119,8 +130,15 @@
     {/if}
   </div>
 
+  {#if view.aiError}
+    <div class="ai-error" role="alert">
+      <p>{view.aiError}</p>
+      <button class="btn" onclick={() => send({ type: "retry_ai" })}>Réessayer</button>
+    </div>
+  {/if}
+
   <section class="thread" bind:this={threadEl}>
-    <Exchanges {round} {giverName} meIsGiver={isGiver} />
+    <Exchanges {round} {giverName} {guesserName} meIsGiver={isGiver} />
   </section>
 
   <footer class="hand-area" class:giver={isGiver} class:compact={!handActive} bind:clientHeight={footerHeight}>
@@ -149,7 +167,9 @@
           <button class="btn btn-primary grow" disabled={!selected} onclick={playSelected}>Jouer</button>
         </div>
       {/if}
-      <p class="reminder">🤫 Tu es muet, seules tes cartes parlent.</p>
+      <p class="reminder">
+        🤫 Tu es muet, seules tes cartes parlent.{partnerIsClaude ? " Claude, lui, pense à voix haute." : ""}
+      </p>
     {:else}
       <div class="hand questions" aria-label="Ta main de questions">
         {#each view.myHand as card (card)}
@@ -162,10 +182,27 @@
           </div>
         {/each}
       </div>
+      {#if partnerIsClaude && (view.phase === "awaiting_question" || view.phase === "awaiting_guess")}
+        <label class="sr-only" for="note">Pense à voix haute</label>
+        <input
+          id="note"
+          class="field note"
+          bind:value={note}
+          maxlength="280"
+          autocomplete="off"
+          placeholder="Pense à voix haute… (Claude te lit)"
+        />
+      {/if}
       {#if view.phase === "awaiting_question"}
         <button class="btn btn-primary btn-block" disabled={!selected} onclick={playSelected}>Poser cette question</button>
       {/if}
-      <p class="reminder">💭 Réfléchis à voix haute : ça aide {giverName} à choisir sa prochaine carte.</p>
+      <p class="reminder">
+        {#if partnerIsClaude}
+          💭 Écris ce que tu penses avant de jouer : Claude en tient compte pour choisir sa carte.
+        {:else}
+          💭 Réfléchis à voix haute : ça aide {giverName} à choisir sa prochaine carte.
+        {/if}
+      </p>
     {/if}
   </footer>
 </main>
@@ -272,6 +309,33 @@
   }
   .status p:first-child {
     font-weight: 600;
+  }
+  .thinking {
+    animation: breathe 1.8s ease-in-out infinite;
+  }
+  @keyframes breathe {
+    50% {
+      opacity: 0.5;
+    }
+  }
+  .ai-error {
+    margin: 12px 16px 0;
+    padding: 10px 14px;
+    border-radius: 14px;
+    border: 1.5px solid var(--danger);
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .ai-error p {
+    margin: 0;
+    font-size: 15px;
+  }
+  .note {
+    min-height: 48px;
+    font-size: 16px;
   }
   .stake {
     font-size: 15px;

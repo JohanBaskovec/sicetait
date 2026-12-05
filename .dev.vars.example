@@ -1,0 +1,5 @@
+# Copie ce fichier en .dev.vars pour le développement local.
+# Soit une vraie clé API (les appels sont facturés) :
+# ANTHROPIC_API_KEY=sk-ant-...
+# Soit un faux Claude qui joue au hasard, sans clé :
+FAKE_CLAUDE=1

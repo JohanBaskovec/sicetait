@@ -9,16 +9,22 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
 
+  let claudeAvailable = $state(false);
+  fetch("/api/config")
+    .then((r) => r.json() as Promise<{ claude: boolean }>)
+    .then((c) => (claudeAvailable = c.claude))
+    .catch(() => {});
+
   const nameOk = $derived(name.trim().length > 0);
   const codeOk = $derived(/^[A-Za-z]{4}$/.test(code.trim()));
 
-  async function create() {
+  async function create(withClaude = false) {
     if (!nameOk || busy) return;
     busy = true;
     error = null;
     setName(name);
     try {
-      const res = await fetch("/api/rooms", { method: "POST" });
+      const res = await fetch(withClaude ? "/api/rooms?claude=1" : "/api/rooms", { method: "POST" });
       if (!res.ok) throw new Error();
       const { code } = (await res.json()) as { code: string };
       oncreated(name.trim());
@@ -72,7 +78,12 @@
       placeholder="ex. Camille"
     />
 
-    <button class="btn btn-primary btn-block" onclick={create} disabled={!nameOk || busy}>Créer une partie</button>
+    <button class="btn btn-primary btn-block" onclick={() => create()} disabled={!nameOk || busy}>Créer une partie</button>
+    {#if claudeAvailable}
+      <button class="btn btn-block claude" onclick={() => create(true)} disabled={!nameOk || busy}>
+        <span aria-hidden="true">✦</span> Jouer avec Claude
+      </button>
+    {/if}
 
     <div class="or"><span>ou</span></div>
 
@@ -178,6 +189,12 @@
     letter-spacing: 0.3em;
     font-weight: 700;
     text-align: center;
+  }
+  .claude {
+    border-color: var(--answer-edge);
+  }
+  .claude span {
+    color: var(--answer-edge);
   }
   .error {
     margin: 0;
