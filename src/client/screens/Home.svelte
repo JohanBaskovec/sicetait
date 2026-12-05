@@ -64,7 +64,7 @@
   <header>
     <p class="kicker">un jeu à deux</p>
     <h1>Si c'était…</h1>
-    <p class="tagline">Quatre sujets, quelques cartes,<br />et l'envie de se comprendre.</p>
+    <p class="tagline">Quelques sujets, quelques cartes,<br />et l'envie de se comprendre.</p>
   </header>
 
   <section class="panel">

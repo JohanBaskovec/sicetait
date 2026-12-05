@@ -30,7 +30,7 @@ export interface GuessAction {
 export interface Exchange {
   question: string;
   answer: string | null;
-  /** Le donneur a utilisé le changement de main gratuit avant de répondre. */
+  /** Le donneur a changé de main avant de répondre. */
   swapped: boolean;
   action?: GuessAction;
   /** Ce que le devineur pense à voix haute (écrit), dans les parties avec Claude. */
