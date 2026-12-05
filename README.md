@@ -65,7 +65,11 @@ Modifie `src/data/cards.fr.json`. Les réponses sont rangées par catégorie (`a
 mais mélangées dans une seule pioche. Un test vérifie qu'aucune réponse n'est identique à un sujet
 et qu'il n'y a pas de doublons.
 
-## Règles réglables
+## Réglages
 
-Dans `src/shared/game.ts` : nombre de manches, de sujets par manche, taille des mains,
-nombre de changements de main gratuits par partie.
+Au salon, les joueurs choisissent : nombre de sujets sur la table (4 à 8), cartes réponse du donneur
+(2 à 10), cartes question du devineur (1 à 5) et changements de main pour la partie (0 à 5).
+Doux, Normal (par défaut) et Difficile sont des préréglages. Bornes et préréglages :
+`SETTINGS_LIMITS` et `PRESETS` dans `src/shared/game.ts`.
+
+Le barème ne change pas : 3 échanges par manche, 3 / 2 / 1 étoiles selon l'échange de l'annonce.

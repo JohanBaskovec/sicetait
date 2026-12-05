@@ -115,8 +115,6 @@ export class GameRoom extends DurableObject<Env> {
         const player = state.players.find((p) => p.id === playerId)!;
         if (name && cleanName(name) !== player.name) player.name = cleanName(name);
         server.serializeAttachment({ playerId } satisfies Attachment);
-        // Contre Claude, pas de salon d'attente : la partie démarre dès l'arrivée du joueur.
-        if (state.vsClaude && state.phase === "lobby") applyAction(state, playerId, { type: "start" }, rng);
         await this.commit(state);
       }
       return new Response(null, { status: 101, webSocket: client });

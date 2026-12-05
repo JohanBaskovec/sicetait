@@ -28,6 +28,10 @@
   let note = $state("");
   let confirm = $state<{ type: "eliminate" | "call"; index: number } | null>(null);
   let confirmSwap = $state(false);
+  /** Au-delà de 4 sujets, grille compacte : on touche un sujet pour choisir l'action. */
+  const compactSubjects = $derived(round.subjects.length > 4);
+  let choose = $state<number | null>(null);
+  const canGuess = $derived(!isGiver && view.phase === "awaiting_guess");
 
   // Désélectionne une carte qui n'est plus en main (après un coup ou un changement de main).
   $effect(() => {
@@ -40,7 +44,7 @@
         case "awaiting_question":
           return `${guesserName} choisit une question…`;
         case "awaiting_answer":
-          return "Choisis la carte qui aide à écarter un mauvais sujet.";
+          return `« ${lastExchange?.question} » : choisis la carte qui aide à écarter un mauvais sujet.`;
         case "awaiting_guess":
           return `${guesserName} réfléchit…`;
       }
@@ -51,9 +55,8 @@
         case "awaiting_answer":
           return `En attente de la réponse de ${giverName}…`;
         case "awaiting_guess":
-          return forced
-            ? "Dernier choix : lequel est la cible ?"
-            : "Élimine un sujet, ou annonce la cible.";
+          if (forced) return "Dernier choix : lequel est la cible ?";
+          return compactSubjects ? "Touche un sujet pour l'écarter, ou annonce la cible." : "Élimine un sujet, ou annonce la cible.";
       }
     }
     return "";
@@ -94,6 +97,15 @@
     if (!isGiver) note = "";
   }
 
+  /** Action choisie dans la boîte de choix (grille compacte). */
+  function decide(type: "eliminate" | "call") {
+    const index = choose;
+    choose = null;
+    if (index === null) return;
+    confirm = { type, index };
+    doConfirm();
+  }
+
   function doConfirm() {
     if (confirm) send({ type: confirm.type, index: confirm.index, ...(note.trim() ? { note } : {}) });
     confirm = null;
@@ -108,16 +120,22 @@
     <span class="stars">★ {view.totalStars}</span>
   </header>
 
-  <section class="subjects" aria-label="Sujets">
+  <section class="subjects" class:compact={compactSubjects} aria-label="Sujets">
     {#each round.subjects as s, i (s.text)}
-      <SubjectCard text={s.text} eliminated={s.eliminated} target={round.targetIndex === i}>
-        {#if !isGiver && view.phase === "awaiting_guess" && !s.eliminated}
-          {#if !forced}
-            <button class="act" onclick={() => (confirm = { type: "eliminate", index: i })}>Éliminer</button>
+      {#if compactSubjects && canGuess && !s.eliminated}
+        <button class="pick" onclick={() => (choose = i)} aria-label="Choisir {s.text}">
+          <SubjectCard text={s.text} />
+        </button>
+      {:else}
+        <SubjectCard text={s.text} eliminated={s.eliminated} target={round.targetIndex === i}>
+          {#if !compactSubjects && canGuess && !s.eliminated}
+            {#if !forced}
+              <button class="act" onclick={() => (confirm = { type: "eliminate", index: i })}>Éliminer</button>
+            {/if}
+            <button class="act call" onclick={() => (confirm = { type: "call", index: i })}>C'est lui !</button>
           {/if}
-          <button class="act call" onclick={() => (confirm = { type: "call", index: i })}>C'est lui !</button>
-        {/if}
-      </SubjectCard>
+        </SubjectCard>
+      {/if}
     {/each}
   </section>
 
@@ -156,14 +174,16 @@
       </div>
       {#if view.phase === "awaiting_answer"}
         <div class="row">
-          <button
-            class="btn"
-            disabled={view.swapsLeft <= 0 || lastExchange?.swapped}
-            onclick={() => (confirmSwap = true)}
-            title="Une seule fois par partie"
-          >
-            ↻ Changer de main{view.swapsLeft > 0 ? "" : " (utilisé)"}
-          </button>
+          {#if view.settings.swaps > 0}
+            <button
+              class="btn"
+              disabled={view.swapsLeft <= 0 || lastExchange?.swapped}
+              onclick={() => (confirmSwap = true)}
+              title="Changements de main restants pour la partie"
+            >
+              ↻ Changer de main ({view.swapsLeft})
+            </button>
+          {/if}
           <button class="btn btn-primary grow" disabled={!selected} onclick={playSelected}>Jouer</button>
         </div>
       {/if}
@@ -220,10 +240,24 @@
   />
 {/if}
 
+{#if choose !== null}
+  {@const subject = round.subjects[choose]?.text ?? ""}
+  <ConfirmDialog
+    title={subject}
+    message={forced
+      ? `Dernier choix : ${stake} étoile si c'est la cible.`
+      : `C'est la cible ? ${stake} étoile${stake > 1 ? "s" : ""} si c'est juste. Ou écarte-le (si c'était la cible, la manche s'arrête).`}
+    confirmLabel="C'est lui !"
+    secondary={forced ? undefined : { label: "Écarter", onclick: () => decide("eliminate") }}
+    onconfirm={() => decide("call")}
+    oncancel={() => (choose = null)}
+  />
+{/if}
+
 {#if confirmSwap}
   <ConfirmDialog
     title="Changer de main ?"
-    message="Tu défausses tes 7 cartes et en pioches 7 nouvelles, puis tu réponds normalement. Une seule fois pour toute la partie (à vous deux)."
+    message={`Tu défausses tes ${view.myHand.length} cartes et en pioches autant de nouvelles, puis tu réponds normalement. Il en restera ${view.swapsLeft - 1} pour toute la partie (à vous deux).`}
     confirmLabel="Changer"
     onconfirm={() => {
       send({ type: "swap_hand" });
@@ -274,6 +308,40 @@
     grid-template-columns: 1fr 1fr;
     gap: 12px;
     padding: 12px 16px 4px;
+  }
+  .subjects.compact {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .subjects.compact :global(.subject) {
+    min-height: 74px;
+  }
+  .subjects.compact :global(.subject .face) {
+    padding: 0.5em 0.3em;
+  }
+  .subjects.compact :global(.subject .text) {
+    font-size: 16px;
+  }
+  .subjects.compact :global(.subject .gone) {
+    font-size: 12px;
+  }
+  .pick {
+    display: block;
+    padding: 0;
+    border: none;
+    background: none;
+    text-align: inherit;
+    border-radius: var(--radius);
+    transition: transform 0.15s ease;
+  }
+  .pick:active {
+    transform: scale(0.97);
+  }
+  .pick :global(.front) {
+    border-color: var(--accent);
+    box-shadow:
+      0 0 0 3px var(--accent-soft),
+      var(--shadow);
   }
   .act {
     min-height: 44px;

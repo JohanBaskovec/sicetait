@@ -19,7 +19,7 @@
 
   <div class="body">
     <p class="lead">
-      Quatre sujets sont sur la table. Le <strong>donneur d'indices</strong> sait lequel est la cible. Le
+      Des sujets sont posés sur la table (4 dans le jeu d'origine). Le <strong>donneur d'indices</strong> sait lequel est la cible. Le
       <strong>devineur</strong> doit la trouver.
     </p>
 
@@ -50,7 +50,7 @@
       <tbody>
         <tr><td>Annonce juste après la 1ʳᵉ réponse</td><td class="stars">★★★</td></tr>
         <tr><td>… après la 2ᵉ réponse</td><td class="stars">★★</td></tr>
-        <tr><td>… après la 3ᵉ (choix entre les 2 derniers)</td><td class="stars">★</td></tr>
+        <tr><td>… après la 3ᵉ (choix forcé parmi les restants)</td><td class="stars">★</td></tr>
         <tr><td>Mauvaise annonce ou cible écartée</td><td class="muted">0</td></tr>
       </tbody>
     </table>
@@ -64,10 +64,14 @@
     <h3>En bref</h3>
     <ul>
       <li>3 échanges au maximum par manche, 6 manches, les rôles s'inversent à chaque manche.</li>
-      <li>Le devineur a 3 questions en main, le donneur 7 réponses. Chacun garde sa main d'une manche à l'autre.</li>
+      <li>Le devineur a des cartes question en main, le donneur des cartes réponse. Chacun garde sa main d'une manche à l'autre.</li>
       <li>
-        <strong>Changement de main</strong> : une fois dans la partie, le donneur peut défausser ses 7 cartes et en
-        piocher 7 nouvelles avant de répondre.
+        <strong>Changement de main</strong> : avant de répondre, le donneur peut défausser toute sa main et en piocher une
+        nouvelle. Le nombre de changements est fixé pour toute la partie, à partager.
+      </li>
+      <li>
+        <strong>Réglages</strong> (au salon) : nombre de sujets, taille de chaque main, nombre de changements de main.
+        Doux, Normal et Difficile sont des raccourcis.
       </li>
       <li>Score maximum : 18 étoiles.</li>
     </ul>

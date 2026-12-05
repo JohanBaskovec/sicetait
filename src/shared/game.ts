@@ -9,17 +9,31 @@ import type {
   PlayerView,
   Round,
   RoundView,
+  Settings,
 } from "./types";
 
 export const TOTAL_ROUNDS = 6;
-export const SUBJECTS_PER_ROUND = 4;
-export const QUESTION_HAND_SIZE = 3;
-export const ANSWER_HAND_SIZE = 7;
-/** Nombre d'échanges par manche : après le dernier, il reste 2 sujets. */
-export const MAX_EXCHANGES = SUBJECTS_PER_ROUND - 1;
-/** Changements de main gratuits pour toute la partie. */
-export const FREE_SWAPS_PER_GAME = 1;
-export const MAX_STARS = TOTAL_ROUNDS * (SUBJECTS_PER_ROUND - 1);
+/** Échanges par manche. Étoiles : 3 si l'annonce juste suit la 1re réponse, 2 la 2e, 1 la 3e. */
+export const MAX_EXCHANGES = 3;
+export const MAX_STARS = TOTAL_ROUNDS * MAX_EXCHANGES;
+
+/** Bornes des réglages. Au moins 4 sujets : il en reste 2 ou plus au choix forcé. */
+export const SETTINGS_LIMITS: Record<keyof Settings, { min: number; max: number }> = {
+  subjects: { min: MAX_EXCHANGES + 1, max: 8 },
+  giverHand: { min: 2, max: 10 },
+  guesserHand: { min: 1, max: 5 },
+  swaps: { min: 0, max: 5 },
+};
+
+export const PRESETS: Record<"doux" | "normal" | "difficile", Settings> = {
+  doux: { subjects: 4, giverHand: 7, guesserHand: 3, swaps: 1 },
+  normal: { subjects: 5, giverHand: 6, guesserHand: 3, swaps: 1 },
+  difficile: { subjects: 6, giverHand: 5, guesserHand: 2, swaps: 0 },
+};
+
+export const DEFAULT_SETTINGS: Settings = PRESETS.normal;
+/** Réglages des parties créées avant l'arrivée des réglages. */
+const LEGACY_SETTINGS: Settings = PRESETS.doux;
 export const MAX_NAME_LENGTH = 24;
 export const MAX_NOTE_LENGTH = 280;
 export const CLAUDE_ID = "claude";
@@ -63,13 +77,30 @@ export function createGame(code: string, now: number, rng: Rng, data: CardData =
     players: [],
     phase: "lobby",
     roundNumber: 0,
-    swapsLeft: FREE_SWAPS_PER_GAME,
+    swapsLeft: DEFAULT_SETTINGS.swaps,
+    settings: { ...DEFAULT_SETTINGS },
     firstGiverId: null,
     current: null,
     history: [],
     hands: {},
     decks: freshDecks(data, rng),
   };
+}
+
+export function settingsOf(state: GameState): Settings {
+  return state.settings ?? LEGACY_SETTINGS;
+}
+
+/** Fusionne des réglages partiels en les gardant dans les bornes. */
+export function clampSettings(base: Settings, patch: Partial<Settings>): Settings {
+  const out = { ...base };
+  for (const key of Object.keys(SETTINGS_LIMITS) as (keyof Settings)[]) {
+    const v = patch[key];
+    if (typeof v !== "number" || !Number.isFinite(v)) continue;
+    const { min, max } = SETTINGS_LIMITS[key];
+    out[key] = Math.min(max, Math.max(min, Math.round(v)));
+  }
+  return out;
 }
 
 export function cleanName(name: string): string {
@@ -136,15 +167,17 @@ function handsOf(state: GameState, playerId: string): Hands {
 
 function refillHands(state: GameState, round: Round, rng: Rng) {
   const d = state.decks;
-  fillHand(handsOf(state, round.guesserId).questions, QUESTION_HAND_SIZE, d.questions, d.questionDiscard, rng);
-  fillHand(handsOf(state, round.giverId).answers, ANSWER_HAND_SIZE, d.answers, d.answerDiscard, rng);
+  const s = settingsOf(state);
+  fillHand(handsOf(state, round.guesserId).questions, s.guesserHand, d.questions, d.questionDiscard, rng);
+  fillHand(handsOf(state, round.giverId).answers, s.giverHand, d.answers, d.answerDiscard, rng);
 }
 
 function drawSubjects(state: GameState, data: CardData, rng: Rng): string[] {
   const out: string[] = [];
-  while (out.length < SUBJECTS_PER_ROUND) {
+  const count = Math.min(settingsOf(state).subjects, data.subjects.length);
+  while (out.length < count) {
     if (state.decks.subjects.length === 0) {
-      // Ne devrait pas arriver avec assez de sujets ; on remélange plutôt que de bloquer.
+      // Plus assez de sujets neufs : on remélange (des sujets déjà vus peuvent revenir).
       state.decks.subjects = shuffle(
         data.subjects.filter((s) => !out.includes(s)),
         rng,
@@ -183,9 +216,16 @@ export function visibleCount(round: Round | RoundView): number {
   return round.subjects.filter((s) => !s.eliminated).length;
 }
 
-/** Étoiles gagnées si le devineur annonce la bonne cible maintenant. */
+/** Numéro (1..MAX_EXCHANGES) de l'échange en cours ou du prochain échange. */
+export function currentExchange(round: Round | RoundView): number {
+  const last = round.exchanges.at(-1);
+  const n = last && !last.action ? round.exchanges.length : round.exchanges.length + 1;
+  return Math.min(n, MAX_EXCHANGES);
+}
+
+/** Étoiles gagnées si l'annonce de l'échange en cours est juste : 3, 2 puis 1. */
 export function starsAtStake(round: Round | RoundView): number {
-  return Math.max(0, visibleCount(round) - 1);
+  return MAX_EXCHANGES + 1 - currentExchange(round);
 }
 
 /** Après la dernière réponse, le devineur ne peut plus qu'annoncer. */
@@ -250,8 +290,15 @@ export function applyAction(
     case "start": {
       if (state.phase !== "lobby") throw new GameError("La partie a déjà commencé.");
       if (state.players.length < 2) throw new GameError("Il faut être deux pour commencer.");
+      state.swapsLeft = settingsOf(state).swaps;
       state.firstGiverId = state.players[Math.floor(rng() * 2)].id;
       startRound(state, 1, rng, data);
+      return;
+    }
+
+    case "set_settings": {
+      if (state.phase !== "lobby") throw new GameError("Les réglages se changent avant de commencer.");
+      state.settings = clampSettings(settingsOf(state), action.settings ?? {});
       return;
     }
 
@@ -276,7 +323,7 @@ export function applyAction(
       const hand = handsOf(state, playerId).answers;
       const old = hand.splice(0, hand.length);
       // On pioche d'abord, puis on défausse : la nouvelle main ne contient pas les anciennes cartes.
-      fillHand(hand, ANSWER_HAND_SIZE, d.answers, d.answerDiscard, rng);
+      fillHand(hand, settingsOf(state).giverHand, d.answers, d.answerDiscard, rng);
       d.answerDiscard.push(...old);
       state.swapsLeft -= 1;
       ex.swapped = true;
@@ -318,11 +365,12 @@ export function applyAction(
         return;
       }
 
+      const stake = starsAtStake(round); // avant d'enregistrer l'annonce, qui clôt l'échange
       ex.action = { type: "call", index: action.index };
       const correct = action.index === round.targetIndex;
       round.outcome = {
         type: correct ? "correct" : "wrong",
-        stars: correct ? starsAtStake(round) : 0,
+        stars: correct ? stake : 0,
         index: action.index,
       };
       endRound(state, round, rng);
@@ -342,12 +390,13 @@ export function applyAction(
 
     case "restart": {
       if (state.phase !== "game_end") throw new GameError("La partie n'est pas terminée.");
+      // Retour au salon, mêmes joueurs et mêmes réglages (modifiables avant de relancer).
       const { players, vsClaude } = state;
+      const settings = settingsOf(state);
       Object.assign(state, createGame(state.code, Date.now(), rng, data));
       state.players = players;
       state.vsClaude = vsClaude;
-      state.firstGiverId = players[Math.floor(rng() * 2)].id;
-      startRound(state, 1, rng, data);
+      state.settings = { ...settings };
       return;
     }
 
@@ -396,6 +445,7 @@ export function viewFor(state: GameState, viewerId: string, connected: Set<strin
     myHand,
     current: round ? roundView(round, viewerId, finished) : null,
     history: state.history.map((r) => roundView(r, viewerId, true)),
+    settings: { ...settingsOf(state) },
     vsClaude: !!state.vsClaude,
     aiTurn: pendingAI(state) !== null,
     aiError: state.aiError ?? null,

@@ -28,7 +28,11 @@
 {:else if !view}
   <main class="center"><p class="muted breathe">Connexion…</p></main>
 {:else if view.phase === "lobby"}
-  <Lobby {view} onstart={() => conn.send({ type: "start" })} />
+  <Lobby
+    {view}
+    onstart={() => conn.send({ type: "start" })}
+    onsettings={(patch) => conn.send({ type: "set_settings", settings: patch })}
+  />
 {:else if view.phase === "round_end"}
   {#key view.roundNumber}
     <RoundEnd {view} onnext={() => conn.send({ type: "next_round" })} />

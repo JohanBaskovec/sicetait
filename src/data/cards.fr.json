@@ -6,7 +6,13 @@
     "un taxi", "une boulangerie", "un ascenseur", "un feu rouge", "un musée", "une fête foraine",
     "un chat", "un hibou", "une fourmi", "un lion", "un paon", "une tortue",
     "un mariage", "un anniversaire", "une grand-mère", "un bébé", "un astronaute", "un magicien",
-    "une valise", "un parapluie", "une clé", "une guitare"
+    "une valise", "un parapluie", "une clé", "une guitare",
+    "un igloo", "une montgolfière", "un sous-marin", "un train de nuit", "un vélo", "un cerf-volant",
+    "un château fort", "une cabane", "un marché", "une piscine", "une bibliothèque", "un cirque",
+    "un pique-nique", "une pieuvre", "un flamant rose", "un loup", "un hérisson", "une abeille",
+    "un dauphin", "un cactus", "un tournesol", "une grotte", "une forêt", "une île déserte",
+    "un robot", "une boule à neige", "un miroir", "une boîte à musique", "un nounours", "une ballerine",
+    "un détective", "un dragon"
   ],
   "questions": [
     "Couleur ?", "Taille ?", "Son ?", "Odeur ?", "Goût ?", "Âge ?",

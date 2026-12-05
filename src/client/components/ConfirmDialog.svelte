@@ -7,10 +7,12 @@
     message?: string;
     confirmLabel: string;
     danger?: boolean;
+    /** Deuxième action possible (ex. « Écarter » à côté de « C'est lui ! »). */
+    secondary?: { label: string; onclick: () => void };
     onconfirm: () => void;
     oncancel: () => void;
   }
-  let { title, message, confirmLabel, danger = false, onconfirm, oncancel }: Props = $props();
+  let { title, message, confirmLabel, danger = false, secondary, onconfirm, oncancel }: Props = $props();
   const d = reducedMotion() ? 0 : 180;
 </script>
 
@@ -20,8 +22,9 @@
 <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" transition:scale={{ start: 0.94, duration: d }}>
   <h2 id="confirm-title">{title}</h2>
   {#if message}<p class="muted">{message}</p>{/if}
-  <div class="row">
+  <div class="row" class:stack={!!secondary}>
     <button class="btn" onclick={oncancel}>Annuler</button>
+    {#if secondary}<button class="btn" onclick={secondary.onclick}>{secondary.label}</button>{/if}
     <!-- svelte-ignore a11y_autofocus -->
     <button class="btn btn-primary" class:danger onclick={onconfirm} autofocus>{confirmLabel}</button>
   </div>
@@ -60,6 +63,9 @@
   }
   .row .btn {
     flex: 1;
+  }
+  .row.stack {
+    flex-direction: column-reverse;
   }
   .danger {
     background: var(--danger);

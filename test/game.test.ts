@@ -1,17 +1,24 @@
 import { describe, expect, it } from "vitest";
 import {
   addPlayer,
-  ANSWER_HAND_SIZE,
   applyAction,
   createGame,
+  DEFAULT_SETTINGS,
   defaultCards,
   endMessage,
   GameError,
-  QUESTION_HAND_SIZE,
+  PRESETS,
+  SETTINGS_LIMITS,
+  starsAtStake,
   TOTAL_ROUNDS,
   viewFor,
 } from "../src/shared/game";
-import type { GameState } from "../src/shared/types";
+import type { GameState, Settings } from "../src/shared/types";
+
+// Les tests historiques portent sur le jeu d'origine : 4 sujets, 7 réponses, 3 questions, 1 changement.
+const CLASSIC: Settings = PRESETS.doux;
+const QUESTION_HAND_SIZE = CLASSIC.guesserHand;
+const ANSWER_HAND_SIZE = CLASSIC.giverHand;
 
 function seeded(seed = 42) {
   let s = seed >>> 0;
@@ -21,11 +28,12 @@ function seeded(seed = 42) {
   };
 }
 
-function newStartedGame(seed = 1) {
+function newStartedGame(seed = 1, settings: Settings = CLASSIC) {
   const rng = seeded(seed);
   const g = createGame("BAKI", 0, rng);
   addPlayer(g, { id: "a", name: "Alice" });
   addPlayer(g, { id: "b", name: "Bob" });
+  applyAction(g, "b", { type: "set_settings", settings }, rng);
   applyAction(g, "a", { type: "start" }, rng);
   return { g, rng };
 }
@@ -204,13 +212,15 @@ describe("partie", () => {
     expect(g.hands[g1].answers).toEqual(kept);
   });
 
-  it("rejouer relance une partie avec les mêmes joueurs", () => {
+  it("rejouer ramène au salon avec les mêmes joueurs et les mêmes réglages", () => {
     const { g, rng } = playGame(9);
     applyAction(g, "a", { type: "restart" }, rng);
-    expect(g.phase).toBe("awaiting_question");
-    expect(g.roundNumber).toBe(1);
+    expect(g.phase).toBe("lobby");
     expect(g.history).toHaveLength(0);
     expect(g.players.map((p) => p.id)).toEqual(["a", "b"]);
+    expect(g.settings).toEqual(CLASSIC);
+    applyAction(g, "b", { type: "start" }, rng);
+    expect(g.roundNumber).toBe(1);
   });
 });
 
@@ -244,5 +254,85 @@ describe("données", () => {
     expect(new Set(answers).size).toBe(answers.length);
     expect(new Set(defaultCards.subjects).size).toBe(defaultCards.subjects.length);
     expect(new Set(defaultCards.questions).size).toBe(defaultCards.questions.length);
+  });
+});
+
+describe("réglages", () => {
+  it("par défaut : niveau Normal", () => {
+    const g = createGame("BAKI", 0, seeded());
+    expect(g.settings).toEqual(DEFAULT_SETTINGS);
+    expect(viewFor(g, "x").settings).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("sont bornés, arrondis, et seulement modifiables au salon", () => {
+    const rng = seeded();
+    const g = createGame("BAKI", 0, rng);
+    addPlayer(g, { id: "a", name: "A" });
+    addPlayer(g, { id: "b", name: "B" });
+    applyAction(g, "a", { type: "set_settings", settings: { subjects: 99, giverHand: 0, guesserHand: 2.6 } }, rng);
+    expect(g.settings).toMatchObject({
+      subjects: SETTINGS_LIMITS.subjects.max,
+      giverHand: SETTINGS_LIMITS.giverHand.min,
+      guesserHand: 3,
+    });
+    applyAction(g, "a", { type: "start" }, rng);
+    expect(() => applyAction(g, "a", { type: "set_settings", settings: { subjects: 4 } }, rng)).toThrow(GameError);
+  });
+
+  it("6 sujets, 5 réponses, 2 questions : tailles respectées et choix forcé parmi 4", () => {
+    const settings: Settings = { subjects: 6, giverHand: 5, guesserHand: 2, swaps: 0 };
+    const { g, rng } = newStartedGame(4, settings);
+    expect(g.current!.subjects).toHaveLength(6);
+    expect(g.hands[giver(g)].answers).toHaveLength(5);
+    expect(g.hands[guesser(g)].questions).toHaveLength(2);
+    expect(g.swapsLeft).toBe(0);
+    ask(g, rng);
+    expect(() => applyAction(g, giver(g), { type: "swap_hand" }, rng)).toThrow(GameError);
+    expect(starsAtStake(g.current!)).toBe(3);
+    answer(g, rng);
+    for (let i = 0; i < 2; i++) {
+      applyAction(g, guesser(g), { type: "eliminate", index: wrongIndex(g) }, rng);
+      ask(g, rng);
+      answer(g, rng);
+    }
+    expect(starsAtStake(g.current!)).toBe(1);
+    expect(g.current!.subjects.filter((s) => !s.eliminated)).toHaveLength(4);
+    expect(() => applyAction(g, guesser(g), { type: "eliminate", index: wrongIndex(g) }, rng)).toThrow(GameError);
+    applyAction(g, guesser(g), { type: "call", index: g.current!.targetIndex }, rng);
+    expect(g.history[0].outcome!.stars).toBe(1);
+  });
+
+  it("annonce juste dès la 1re réponse avec 8 sujets = 3 étoiles", () => {
+    const { g, rng } = newStartedGame(2, { ...DEFAULT_SETTINGS, subjects: 8 });
+    ask(g, rng);
+    answer(g, rng);
+    applyAction(g, guesser(g), { type: "call", index: g.current!.targetIndex }, rng);
+    expect(g.history[0].outcome!.stars).toBe(3);
+  });
+
+  it("plusieurs changements de main, partagés sur la partie", () => {
+    const { g, rng } = newStartedGame(6, { ...CLASSIC, swaps: 2 });
+    ask(g, rng);
+    applyAction(g, giver(g), { type: "swap_hand" }, rng);
+    expect(() => applyAction(g, giver(g), { type: "swap_hand" }, rng)).toThrow(GameError); // un seul par question
+    answer(g, rng);
+    applyAction(g, guesser(g), { type: "call", index: g.current!.targetIndex }, rng);
+    applyAction(g, "a", { type: "next_round" }, rng);
+    ask(g, rng);
+    applyAction(g, giver(g), { type: "swap_hand" }, rng);
+    expect(g.swapsLeft).toBe(0);
+  });
+
+  it("8 sujets × 6 manches : aucun sujet répété", () => {
+    const { g, rng } = newStartedGame(11, { ...DEFAULT_SETTINGS, subjects: 8 });
+    for (let r = 1; r <= TOTAL_ROUNDS; r++) {
+      ask(g, rng);
+      answer(g, rng);
+      applyAction(g, guesser(g), { type: "call", index: g.current!.targetIndex }, rng);
+      applyAction(g, "a", { type: "next_round" }, rng);
+    }
+    const subjects = g.history.flatMap((r) => r.subjects.map((s) => s.text));
+    expect(subjects).toHaveLength(48);
+    expect(new Set(subjects).size).toBe(48);
   });
 });

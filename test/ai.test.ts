@@ -17,6 +17,7 @@ function claudeGame(claudeRole: "giver" | "guesser") {
     const rng = seeded(seed);
     const g = createClaudeGame("BAKI", 0, rng);
     addPlayer(g, { id: "h", name: "Héloïse" });
+    applyAction(g, "h", { type: "set_settings", settings: { subjects: 4 } }, rng);
     applyAction(g, "h", { type: "start" }, rng);
     const role = g.current!.giverId === CLAUDE_ID ? "giver" : "guesser";
     if (role === claudeRole) return { g, rng };

@@ -1,7 +1,12 @@
 <script lang="ts">
-  import type { PlayerView } from "../../shared/types";
+  import type { PlayerView, Settings } from "../../shared/types";
+  import SettingsPanel from "../components/SettingsPanel.svelte";
 
-  let { view, onstart }: { view: PlayerView; onstart: () => void } = $props();
+  let {
+    view,
+    onstart,
+    onsettings,
+  }: { view: PlayerView; onstart: () => void; onsettings: (patch: Partial<Settings>) => void } = $props();
 
   let copied = $state(false);
   const link = $derived(`${location.origin}/${view.code}`);
@@ -28,11 +33,16 @@
 </script>
 
 <main class="lobby">
-  <p class="label">Code de la partie</p>
-  <p class="code" aria-label={view.code.split("").join(" ")}>
-    {#each view.code.split("") as letter}<span>{letter}</span>{/each}
-  </p>
-  <button class="btn" onclick={share}>{copied ? "Lien copié ✓" : "Partager le lien"}</button>
+  {#if view.vsClaude}
+    <h1>Partie avec Claude</h1>
+    <p class="muted">6 manches, les rôles s'inversent à chaque fois.</p>
+  {:else}
+    <p class="label">Code de la partie</p>
+    <p class="code" aria-label={view.code.split("").join(" ")}>
+      {#each view.code.split("") as letter}<span>{letter}</span>{/each}
+    </p>
+    <button class="btn" onclick={share}>{copied ? "Lien copié ✓" : "Partager le lien"}</button>
+  {/if}
 
   <ul class="players">
     {#each view.players as p (p.id)}
@@ -45,9 +55,11 @@
 
   {#if !partner}
     <p class="waiting">En attente de ton/ta partenaire…</p>
-  {:else}
+  {:else if !view.vsClaude}
     <p class="muted">Tout le monde est là. 6 manches, les rôles s'inversent à chaque fois.</p>
   {/if}
+
+  <SettingsPanel settings={view.settings} onchange={onsettings} />
 
   <button class="btn btn-primary btn-block start" disabled={!partner} onclick={onstart}>Commencer</button>
 </main>
@@ -56,12 +68,17 @@
   .lobby {
     max-width: 440px;
     margin: 0 auto;
-    padding: 10vh 20px 32px;
+    padding: max(32px, 6vh) 20px 40px;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 18px;
     text-align: center;
+  }
+  h1 {
+    font-size: 30px;
+    font-style: italic;
+    font-weight: 500;
   }
   .label {
     margin: 0;

@@ -21,12 +21,12 @@ export interface AIPlayer {
 const SYSTEM = `Tu joues à « Si c'était… », un jeu coopératif de communication à deux, avec un·e partenaire humain·e. Vous jouez ensemble, pas l'un contre l'autre.
 
 Règles :
-- Quatre sujets sont sur la table. Le donneur d'indices sait lequel est la cible ; le devineur doit la trouver.
+- Plusieurs sujets sont sur la table (leur nombre dépend des réglages). Le donneur d'indices sait lequel est la cible ; le devineur doit la trouver.
 - À chaque échange (3 au maximum par manche), le devineur joue une carte question très vague (« Couleur ? »), puis le donneur répond uniquement avec une carte réponse de sa main, souvent poétique ou décalée (« la tristesse »). Ensuite le devineur écarte un sujet, ou annonce « C'est lui ! ».
 - Une réponse n'a pas besoin de décrire la cible : elle doit surtout aider à écarter un mauvais sujet. Le bon donneur cherche la carte qui sépare la cible des autres, en pensant à la façon dont son partenaire va l'interpréter, compte tenu de la question posée.
-- Étoiles : annonce juste après la 1re réponse (4 sujets restants) = 3 étoiles, après la 2e (3 restants) = 2, après la 3e (choix forcé entre les 2 derniers) = 1. Annonce fausse ou cible écartée = 0 et fin de la manche.
+- Étoiles : annonce juste après la 1re réponse = 3 étoiles, après la 2e = 2, après la 3e (choix forcé parmi les sujets restants) = 1. Annonce fausse ou cible écartée = 0 et fin de la manche.
 - Le devineur réfléchit à voix haute ; le donneur reste muet, seules ses cartes parlent.
-- Une fois par partie (pour vous deux), le donneur peut changer toute sa main de réponses avant de répondre.
+- Selon les réglages, le donneur peut un certain nombre de fois par partie (à partager entre vous deux) changer toute sa main de réponses avant de répondre.
 
 Ton style : chaleureux, joueur, un peu poétique, en français. Tes « pensées à voix haute » sont courtes (une ou deux phrases, 160 caractères au plus), adressées à ton/ta partenaire, comme si tu réfléchissais devant lui ou elle. N'y révèle jamais d'information que le devineur ne devrait pas avoir.`;
 
@@ -77,7 +77,8 @@ export function buildPrompt(view: PlayerView, decision: AIDecision): Prompt {
   const round = view.current;
   if (!round) throw new AIError("Pas de manche en cours.");
   const partner = view.players.find((p) => p.id !== CLAUDE_ID)?.name ?? "ton partenaire";
-  const header = `Partie avec ${partner}. Manche ${round.number}/${view.totalRounds}, échange ${Math.min(round.exchanges.length + (decision === "ask" ? 1 : 0), MAX_EXCHANGES)}/${MAX_EXCHANGES}. Étoiles de l'équipe : ${view.totalStars}.${describePastRounds(view)}`;
+  const s = view.settings;
+  const header = `Partie avec ${partner} (réglages : ${s.subjects} sujets par manche, ${s.giverHand} cartes en main pour le donneur, ${s.guesserHand} pour le devineur). Manche ${round.number}/${view.totalRounds}, échange ${Math.min(round.exchanges.length + (decision === "ask" ? 1 : 0), MAX_EXCHANGES)}/${MAX_EXCHANGES}. Étoiles de l'équipe : ${view.totalStars}.${describePastRounds(view)}`;
   const subjects = visibleSubjects(round);
 
   if (decision === "ask") {
@@ -121,7 +122,7 @@ ${describeExchanges(view, round)}
 
 ${partner} vient de poser la question : « ${ex.question} »
 Ta main de réponses : ${quoted(view.myHand)}
-${canSwap ? `\nTu peux aussi « changer_de_main » : défausser tes ${view.myHand.length} cartes et en piocher autant, puis répondre. C'est possible une seule fois dans toute la partie : garde-le pour une main vraiment sans issue.` : ""}
+${canSwap ? `\nTu peux aussi « changer_de_main » : défausser tes ${view.myHand.length} cartes et en piocher autant, puis répondre. Il reste ${view.swapsLeft} changement(s) de main pour toute la partie, à partager avec ${partner} : garde-les pour une main vraiment sans issue.` : ""}
 
 Choisis la carte qui, lue comme réponse à « ${ex.question} », aidera le plus ${partner} à écarter un sujet qui n'est PAS la cible (ou à reconnaître la cible), sans risquer de l'orienter vers un mauvais sujet. Pense à la façon dont ${partner} va l'interpréter.`,
       schema: {
@@ -152,7 +153,7 @@ ${describeExchanges(view, round)}
 Dernière réponse : à « ${ex.question} », ${partner} a joué « ${ex.answer} ».
 ${
   forced
-    ? `C'était le dernier échange : tu dois annoncer la cible parmi ${quoted(subjects)} (1 étoile si c'est juste).`
+    ? `C'était le dernier échange : tu dois annoncer la cible parmi ${quoted(subjects)} (${stake} étoile si c'est juste).`
     : `Tu peux « ecarter » le sujet qui correspond le moins à cette réponse (si c'était la cible : 0 étoile, fin de la manche), ou « annoncer » la cible maintenant si tu en es assez sûr : ${stake} étoile(s) si c'est juste, 0 sinon. Si tu écartes, la manche continue (${stake - 1} étoile(s) au mieux ensuite).`
 }
 

@@ -71,6 +71,18 @@ export interface Decks {
   answerDiscard: string[];
 }
 
+/** Réglages de la partie, choisis au salon. */
+export interface Settings {
+  /** Sujets sur la table à chaque manche. */
+  subjects: number;
+  /** Cartes réponse dans la main du donneur. */
+  giverHand: number;
+  /** Cartes question dans la main du devineur. */
+  guesserHand: number;
+  /** Changements de main pour toute la partie (à partager entre les deux joueurs). */
+  swaps: number;
+}
+
 export interface GameState {
   code: string;
   createdAt: number;
@@ -85,6 +97,8 @@ export interface GameState {
   history: Round[];
   hands: Record<string, Hands>;
   decks: Decks;
+  /** Absent dans les parties créées avant les réglages : valeurs par défaut. */
+  settings?: Settings;
   /** Partie contre Claude. */
   vsClaude?: boolean;
   /** Dernière erreur de Claude (affichée avec un bouton « Réessayer »). */
@@ -96,6 +110,7 @@ export interface GameState {
 
 export type ClientAction =
   | { type: "start" }
+  | { type: "set_settings"; settings: Partial<Settings> }
   | { type: "play_question"; card: string; note?: string }
   | { type: "play_answer"; card: string }
   | { type: "swap_hand" }
@@ -133,6 +148,7 @@ export interface PlayerView {
   myHand: string[];
   current: RoundView | null;
   history: RoundView[];
+  settings: Settings;
   vsClaude: boolean;
   /** Claude doit jouer maintenant. */
   aiTurn: boolean;
