@@ -64,7 +64,7 @@
     <h3>En bref</h3>
     <ul>
       <li>3 échanges au maximum par manche, 6 manches, les rôles s'inversent à chaque manche.</li>
-      <li>Le devineur a des cartes question en main, le donneur des cartes réponse. Chacun garde sa main d'une manche à l'autre.</li>
+      <li>Le devineur a des cartes question en main, le donneur des cartes réponse. Les mains sont défaussées à la fin de chaque manche : chacun en reçoit une neuve.</li>
       <li>
         <strong>Changement de main</strong> : avant de répondre, le donneur peut défausser toute sa main et en piocher une
         nouvelle. Le nombre de changements est fixé pour toute la partie, à partager.

@@ -245,9 +245,13 @@ export function totalStars(state: GameState): number {
   return state.history.reduce((sum, r) => sum + (r.outcome?.stars ?? 0), 0);
 }
 
-function endRound(state: GameState, round: Round, rng: Rng) {
+function endRound(state: GameState, round: Round) {
   round.giverHandAtEnd = handsOf(state, round.giverId).answers.slice();
-  refillHands(state, round, rng);
+  // Toutes les mains partent à la défausse : chacun reçoit une main neuve à la manche suivante.
+  for (const hands of Object.values(state.hands)) {
+    state.decks.questionDiscard.push(...hands.questions.splice(0));
+    state.decks.answerDiscard.push(...hands.answers.splice(0));
+  }
   state.history.push(round);
   state.phase = "round_end";
 }
@@ -357,7 +361,7 @@ export function applyAction(
         subject.eliminated = true;
         if (action.index === round.targetIndex) {
           round.outcome = { type: "eliminated_target", stars: 0, index: action.index };
-          endRound(state, round, rng);
+          endRound(state, round);
         } else {
           refillHands(state, round, rng);
           state.phase = "awaiting_question";
@@ -373,7 +377,7 @@ export function applyAction(
         stars: correct ? stake : 0,
         index: action.index,
       };
-      endRound(state, round, rng);
+      endRound(state, round);
       return;
     }
 

@@ -196,20 +196,24 @@ describe("partie", () => {
     expect(endMessage(18)).toBe("Vous partagez un cerveau");
   });
 
-  it("garde la main de chaque joueur d'une manche à l'autre", () => {
+  it("défausse toutes les mains à la fin de la manche et en distribue de nouvelles", () => {
     const { g, rng } = newStartedGame(3);
     const g1 = giver(g);
+    const g2 = guesser(g);
     ask(g, rng);
     answer(g, rng);
+    const oldAnswers = g.hands[g1].answers.slice();
+    const oldQuestions = g.hands[g2].questions.slice();
     applyAction(g, guesser(g), { type: "call", index: g.current!.targetIndex }, rng);
-    const kept = g.hands[g1].answers.slice();
+    expect(g.history[0].giverHandAtEnd).toEqual(oldAnswers);
+    expect(g.hands[g1]).toEqual({ questions: [], answers: [] });
+    expect(g.hands[g2]).toEqual({ questions: [], answers: [] });
+    expect(g.decks.answerDiscard).toEqual(expect.arrayContaining(oldAnswers));
+    expect(g.decks.questionDiscard).toEqual(expect.arrayContaining(oldQuestions));
     applyAction(g, "a", { type: "next_round" }, rng);
-    ask(g, rng);
-    answer(g, rng);
-    applyAction(g, guesser(g), { type: "call", index: g.current!.targetIndex }, rng);
-    applyAction(g, "a", { type: "next_round" }, rng);
-    expect(giver(g)).toBe(g1);
-    expect(g.hands[g1].answers).toEqual(kept);
+    expect(g.hands[g2].answers).toHaveLength(ANSWER_HAND_SIZE);
+    expect(g.hands[g1].questions).toHaveLength(QUESTION_HAND_SIZE);
+    expect(g.hands[g2].answers.some((c) => oldAnswers.includes(c))).toBe(false);
   });
 
   it("rejouer ramène au salon avec les mêmes joueurs et les mêmes réglages", () => {
