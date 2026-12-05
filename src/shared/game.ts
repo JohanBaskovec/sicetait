@@ -1,0 +1,369 @@
+// Règles du jeu : fonctions pures, sans réseau. Le serveur est la seule source de vérité.
+import cards from "../data/cards.fr.json";
+import type {
+  ClientAction,
+  Decks,
+  GameState,
+  Hands,
+  Player,
+  PlayerView,
+  Round,
+  RoundView,
+} from "./types";
+
+export const TOTAL_ROUNDS = 6;
+export const SUBJECTS_PER_ROUND = 4;
+export const QUESTION_HAND_SIZE = 3;
+export const ANSWER_HAND_SIZE = 7;
+/** Nombre d'échanges par manche : après le dernier, il reste 2 sujets. */
+export const MAX_EXCHANGES = SUBJECTS_PER_ROUND - 1;
+/** Changements de main gratuits pour toute la partie. */
+export const FREE_SWAPS_PER_GAME = 1;
+export const MAX_STARS = TOTAL_ROUNDS * (SUBJECTS_PER_ROUND - 1);
+export const MAX_NAME_LENGTH = 24;
+
+export type Rng = () => number;
+
+export interface CardData {
+  subjects: string[];
+  questions: string[];
+  answers: Record<string, string[]>;
+}
+
+export const defaultCards: CardData = cards;
+
+export class GameError extends Error {}
+
+export function shuffle<T>(items: readonly T[], rng: Rng): T[] {
+  const a = items.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function freshDecks(data: CardData, rng: Rng): Decks {
+  return {
+    subjects: shuffle(data.subjects, rng),
+    questions: shuffle(data.questions, rng),
+    questionDiscard: [],
+    answers: shuffle(Object.values(data.answers).flat(), rng),
+    answerDiscard: [],
+  };
+}
+
+export function createGame(code: string, now: number, rng: Rng, data: CardData = defaultCards): GameState {
+  return {
+    code,
+    createdAt: now,
+    players: [],
+    phase: "lobby",
+    roundNumber: 0,
+    swapsLeft: FREE_SWAPS_PER_GAME,
+    firstGiverId: null,
+    current: null,
+    history: [],
+    hands: {},
+    decks: freshDecks(data, rng),
+  };
+}
+
+export function cleanName(name: string): string {
+  const n = name.replace(/\s+/g, " ").trim().slice(0, MAX_NAME_LENGTH);
+  return n || "Joueur";
+}
+
+/** Ajoute un joueur (ou le retrouve). Renvoie false si la partie est complète. */
+export function addPlayer(state: GameState, player: Player): boolean {
+  const existing = state.players.find((p) => p.id === player.id);
+  if (existing) return true;
+  if (state.players.length >= 2) return false;
+  state.players.push({ id: player.id, name: cleanName(player.name) });
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Pioches
+
+function drawFrom(pile: string[], discard: string[], rng: Rng): string | undefined {
+  if (pile.length === 0 && discard.length > 0) {
+    pile.push(...shuffle(discard, rng));
+    discard.length = 0;
+  }
+  return pile.pop();
+}
+
+function fillHand(hand: string[], size: number, pile: string[], discard: string[], rng: Rng) {
+  while (hand.length < size) {
+    const card = drawFrom(pile, discard, rng);
+    if (card === undefined) break;
+    hand.push(card);
+  }
+}
+
+function handsOf(state: GameState, playerId: string): Hands {
+  return (state.hands[playerId] ??= { questions: [], answers: [] });
+}
+
+function refillHands(state: GameState, round: Round, rng: Rng) {
+  const d = state.decks;
+  fillHand(handsOf(state, round.guesserId).questions, QUESTION_HAND_SIZE, d.questions, d.questionDiscard, rng);
+  fillHand(handsOf(state, round.giverId).answers, ANSWER_HAND_SIZE, d.answers, d.answerDiscard, rng);
+}
+
+function drawSubjects(state: GameState, data: CardData, rng: Rng): string[] {
+  const out: string[] = [];
+  while (out.length < SUBJECTS_PER_ROUND) {
+    if (state.decks.subjects.length === 0) {
+      // Ne devrait pas arriver avec assez de sujets ; on remélange plutôt que de bloquer.
+      state.decks.subjects = shuffle(
+        data.subjects.filter((s) => !out.includes(s)),
+        rng,
+      );
+    }
+    out.push(state.decks.subjects.pop()!);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Manches
+
+function startRound(state: GameState, number: number, rng: Rng, data: CardData) {
+  const [a, b] = state.players;
+  const first = state.firstGiverId!;
+  const second = first === a.id ? b.id : a.id;
+  const giverId = number % 2 === 1 ? first : second;
+  const guesserId = giverId === first ? second : first;
+  const subjects = drawSubjects(state, data, rng);
+  const round: Round = {
+    number,
+    giverId,
+    guesserId,
+    subjects: subjects.map((text) => ({ text, eliminated: false })),
+    targetIndex: Math.floor(rng() * subjects.length),
+    exchanges: [],
+  };
+  state.roundNumber = number;
+  state.current = round;
+  refillHands(state, round, rng);
+  state.phase = "awaiting_question";
+}
+
+export function visibleCount(round: Round | RoundView): number {
+  return round.subjects.filter((s) => !s.eliminated).length;
+}
+
+/** Étoiles gagnées si le devineur annonce la bonne cible maintenant. */
+export function starsAtStake(round: Round | RoundView): number {
+  return Math.max(0, visibleCount(round) - 1);
+}
+
+/** Après la dernière réponse, le devineur ne peut plus qu'annoncer. */
+export function mustCall(round: Round | RoundView): boolean {
+  return round.exchanges.length >= MAX_EXCHANGES;
+}
+
+export function roleOf(state: GameState, playerId: string) {
+  const r = state.current;
+  if (!r) return null;
+  if (r.giverId === playerId) return "giver" as const;
+  if (r.guesserId === playerId) return "guesser" as const;
+  return null;
+}
+
+export function totalStars(state: GameState): number {
+  return state.history.reduce((sum, r) => sum + (r.outcome?.stars ?? 0), 0);
+}
+
+function endRound(state: GameState, round: Round, rng: Rng) {
+  round.giverHandAtEnd = handsOf(state, round.giverId).answers.slice();
+  refillHands(state, round, rng);
+  state.history.push(round);
+  state.phase = "round_end";
+}
+
+function removeCard(hand: string[], card: string): boolean {
+  const i = hand.indexOf(card);
+  if (i < 0) return false;
+  hand.splice(i, 1);
+  return true;
+}
+
+/**
+ * Applique une action d'un joueur. Lève GameError si l'action n'est pas permise.
+ */
+export function applyAction(
+  state: GameState,
+  playerId: string,
+  action: ClientAction,
+  rng: Rng,
+  data: CardData = defaultCards,
+): void {
+  const player = state.players.find((p) => p.id === playerId);
+  if (!player) throw new GameError("Tu ne fais pas partie de cette partie.");
+
+  if (action.type === "rename") {
+    player.name = cleanName(action.name);
+    return;
+  }
+
+  const round = state.current;
+  const role = roleOf(state, playerId);
+  const d = state.decks;
+
+  switch (action.type) {
+    case "start": {
+      if (state.phase !== "lobby") throw new GameError("La partie a déjà commencé.");
+      if (state.players.length < 2) throw new GameError("Il faut être deux pour commencer.");
+      state.firstGiverId = state.players[Math.floor(rng() * 2)].id;
+      startRound(state, 1, rng, data);
+      return;
+    }
+
+    case "play_question": {
+      if (state.phase !== "awaiting_question" || !round) throw new GameError("Ce n'est pas le moment de poser une question.");
+      if (role !== "guesser") throw new GameError("C'est au devineur de poser une question.");
+      if (!removeCard(handsOf(state, playerId).questions, action.card)) throw new GameError("Cette carte n'est pas dans ta main.");
+      d.questionDiscard.push(action.card);
+      round.exchanges.push({ question: action.card, answer: null, swapped: false });
+      state.phase = "awaiting_answer";
+      return;
+    }
+
+    case "swap_hand": {
+      if (state.phase !== "awaiting_answer" || !round) throw new GameError("Ce n'est pas le moment de changer de main.");
+      if (role !== "giver") throw new GameError("Seul le donneur peut changer de main.");
+      if (state.swapsLeft <= 0) throw new GameError("Le changement de main a déjà été utilisé.");
+      const ex = round.exchanges[round.exchanges.length - 1];
+      if (ex.swapped) throw new GameError("Tu as déjà changé de main pour cette question.");
+      const hand = handsOf(state, playerId).answers;
+      const old = hand.splice(0, hand.length);
+      // On pioche d'abord, puis on défausse : la nouvelle main ne contient pas les anciennes cartes.
+      fillHand(hand, ANSWER_HAND_SIZE, d.answers, d.answerDiscard, rng);
+      d.answerDiscard.push(...old);
+      state.swapsLeft -= 1;
+      ex.swapped = true;
+      return;
+    }
+
+    case "play_answer": {
+      if (state.phase !== "awaiting_answer" || !round) throw new GameError("Ce n'est pas le moment de répondre.");
+      if (role !== "giver") throw new GameError("C'est au donneur de répondre.");
+      if (!removeCard(handsOf(state, playerId).answers, action.card)) throw new GameError("Cette carte n'est pas dans ta main.");
+      d.answerDiscard.push(action.card);
+      round.exchanges[round.exchanges.length - 1].answer = action.card;
+      state.phase = "awaiting_guess";
+      return;
+    }
+
+    case "eliminate":
+    case "call": {
+      if (state.phase !== "awaiting_guess" || !round) throw new GameError("Ce n'est pas le moment de deviner.");
+      if (role !== "guesser") throw new GameError("C'est au devineur de choisir.");
+      const subject = round.subjects[action.index];
+      if (!subject || subject.eliminated) throw new GameError("Ce sujet n'est plus sur la table.");
+      const ex = round.exchanges[round.exchanges.length - 1];
+
+      if (action.type === "eliminate") {
+        if (mustCall(round)) throw new GameError("Dernier échange : choisis la cible parmi les deux sujets restants.");
+        ex.action = { type: "eliminate", index: action.index };
+        subject.eliminated = true;
+        if (action.index === round.targetIndex) {
+          round.outcome = { type: "eliminated_target", stars: 0, index: action.index };
+          endRound(state, round, rng);
+        } else {
+          refillHands(state, round, rng);
+          state.phase = "awaiting_question";
+        }
+        return;
+      }
+
+      ex.action = { type: "call", index: action.index };
+      const correct = action.index === round.targetIndex;
+      round.outcome = {
+        type: correct ? "correct" : "wrong",
+        stars: correct ? starsAtStake(round) : 0,
+        index: action.index,
+      };
+      endRound(state, round, rng);
+      return;
+    }
+
+    case "next_round": {
+      if (state.phase !== "round_end") throw new GameError("La manche n'est pas terminée.");
+      if (state.roundNumber >= TOTAL_ROUNDS) {
+        state.phase = "game_end";
+        state.current = null;
+      } else {
+        startRound(state, state.roundNumber + 1, rng, data);
+      }
+      return;
+    }
+
+    case "restart": {
+      if (state.phase !== "game_end") throw new GameError("La partie n'est pas terminée.");
+      const players = state.players;
+      Object.assign(state, createGame(state.code, Date.now(), rng, data));
+      state.players = players;
+      state.firstGiverId = players[Math.floor(rng() * 2)].id;
+      startRound(state, 1, rng, data);
+      return;
+    }
+
+    default:
+      throw new GameError("Action inconnue.");
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Vue filtrée : chaque joueur ne reçoit que ce qu'il a le droit de voir.
+
+function roundView(round: Round, viewerId: string, finished: boolean): RoundView {
+  const revealTarget = finished || round.giverId === viewerId;
+  return {
+    number: round.number,
+    giverId: round.giverId,
+    guesserId: round.guesserId,
+    subjects: round.subjects.map((s) => ({ ...s })),
+    targetIndex: revealTarget ? round.targetIndex : null,
+    exchanges: round.exchanges.map((e) => ({ ...e, action: e.action && { ...e.action } })),
+    outcome: round.outcome ? { ...round.outcome } : null,
+    giverHandAtEnd: finished && round.giverHandAtEnd ? round.giverHandAtEnd.slice() : null,
+  };
+}
+
+export function viewFor(state: GameState, viewerId: string, connected: Set<string> = new Set()): PlayerView {
+  const round = state.current;
+  const role = roleOf(state, viewerId);
+  const finished = state.phase === "round_end";
+  const hands = state.hands[viewerId];
+  let myHand: string[] = [];
+  if (round && hands && !finished) {
+    myHand = role === "giver" ? hands.answers.slice() : role === "guesser" ? hands.questions.slice() : [];
+  }
+  return {
+    code: state.code,
+    meId: viewerId,
+    players: state.players.map((p) => ({ ...p, connected: connected.has(p.id) })),
+    phase: state.phase,
+    roundNumber: state.roundNumber,
+    totalRounds: TOTAL_ROUNDS,
+    swapsLeft: state.swapsLeft,
+    totalStars: totalStars(state),
+    maxStars: MAX_STARS,
+    myRole: state.phase === "game_end" ? null : role,
+    myHand,
+    current: round ? roundView(round, viewerId, finished) : null,
+    history: state.history.map((r) => roundView(r, viewerId, true)),
+  };
+}
+
+export function endMessage(stars: number): string {
+  if (stars <= 4) return "Vous vous cherchez encore";
+  if (stars <= 8) return "Belle complicité";
+  if (stars <= 12) return "Vous vous comprenez à demi-mot";
+  if (stars <= 15) return "Télépathie naissante";
+  return "Vous partagez un cerveau";
+}

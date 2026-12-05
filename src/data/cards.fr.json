@@ -1,0 +1,37 @@
+{
+  "subjects": [
+    "une baleine", "un phare", "une vague", "un requin", "un coquillage", "un bateau pirate",
+    "une tasse de thé", "une bougie", "un canapé", "un réveil", "une baignoire", "un grenier",
+    "un volcan", "un orage", "un chêne", "un champignon", "une cascade", "un arc-en-ciel",
+    "un taxi", "une boulangerie", "un ascenseur", "un feu rouge", "un musée", "une fête foraine",
+    "un chat", "un hibou", "une fourmi", "un lion", "un paon", "une tortue",
+    "un mariage", "un anniversaire", "une grand-mère", "un bébé", "un astronaute", "un magicien",
+    "une valise", "un parapluie", "une clé", "une guitare"
+  ],
+  "questions": [
+    "Couleur ?", "Taille ?", "Son ?", "Odeur ?", "Goût ?", "Âge ?",
+    "Saison ?", "Humeur ?", "Vitesse ?", "Texture ?", "Heure ?", "Météo ?",
+    "Poids ?", "Température ?", "Forme ?", "Lieu ?", "Musique ?", "Prix ?",
+    "Danger ?", "Animal ?", "Matière ?", "Qualité ?", "Défaut ?", "Rêve ?"
+  ],
+  "answers": {
+    "abstrait": [
+      "la tristesse", "l'univers", "un murmure", "l'infini", "la nostalgie", "un secret",
+      "la patience", "le vide", "l'enfance", "la colère", "la tendresse", "le silence",
+      "l'ennui", "la fierté", "la peur", "la liberté", "l'oubli", "la jalousie",
+      "un fou rire", "la solitude", "le hasard", "la timidité", "l'élégance", "le chaos",
+      "l'éternité", "la routine", "un mensonge", "la fatigue", "un premier baiser", "le vertige",
+      "la gourmandise", "la paresse", "le courage", "la mélancolie", "l'impatience", "la douceur",
+      "la honte", "l'émerveillement", "la rancune", "la sagesse"
+    ],
+    "concret": [
+      "mamie", "un croissant", "le dimanche matin", "la rouille", "le velours", "le tonnerre",
+      "une berceuse", "une cathédrale", "un chewing-gum", "le métro", "un pompier", "un escargot",
+      "le camembert", "une pluie d'été", "la neige", "une allumette", "un dinosaure", "une plume",
+      "un éléphant", "un vieux pull", "la tour Eiffel", "le Moyen Âge", "minuit", "un caillou",
+      "une sirène", "un clown", "un café noir", "du miel", "une montagne", "un fantôme",
+      "la lune", "un piano", "la poussière", "un sumo", "l'océan", "le désert",
+      "une fusée", "une sieste", "un lundi", "les vacances"
+    ]
+  }
+}

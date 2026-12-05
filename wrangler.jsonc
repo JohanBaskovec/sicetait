@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Production : déployée depuis la branche main (`npm run deploy`).
+  "name": "sicetait",
+  "main": "./src/worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "GameRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }],
+  "observability": { "enabled": true },
+
+  "env": {
+    // Preview : Worker séparé « sicetait-preview », avec ses propres données.
+    // Déployée depuis les autres branches (`npm run deploy:preview`).
+    "preview": {
+      "durable_objects": {
+        "bindings": [{ "name": "ROOMS", "class_name": "GameRoom" }]
+      }
+    }
+  }
+}
