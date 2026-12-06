@@ -55,10 +55,13 @@
       </tbody>
     </table>
 
-    <h3>Parler</h3>
+    <h3>Silence et cartes visibles</h3>
     <ul>
-      <li>Le devineur <strong>réfléchit à voix haute</strong> : ça aide le donneur à choisir sa carte suivante.</li>
-      <li>Le donneur reste <strong>muet</strong> : seules ses cartes parlent.</li>
+      <li><strong>Silence total</strong> : on ne parle pas, on ne fait pas de signe. Seules les cartes parlent.</li>
+      <li>
+        Les <strong>mains sont publiques</strong>, posées face visible : chacun voit les cartes de l'autre. Les cartes
+        jouées s'alignent sur la table, question, réponse, question, réponse…
+      </li>
     </ul>
 
     <h3>En bref</h3>
@@ -79,7 +82,7 @@
     <h3>Jouer avec Claude</h3>
     <ul>
       <li>Pas de partenaire sous la main ? Claude peut jouer avec toi, en alternant les rôles comme un humain.</li>
-      <li>Quand Claude devine, il écrit ce qu'il pense à voix haute. Quand c'est toi qui devines, écris tes pensées dans le petit champ : Claude les lit pour choisir sa carte suivante.</li>
+      <li>Claude suit les mêmes règles : il ne dit rien, il voit ta main comme tu vois la sienne, et ne connaît la cible que quand c'est lui qui fait deviner.</li>
     </ul>
   </div>
 </div>

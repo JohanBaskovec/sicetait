@@ -43,7 +43,7 @@
 
   <section>
     <h2>Les échanges</h2>
-    <Exchanges {round} {giverName} {guesserName} />
+    <Exchanges {round} {giverName} />
   </section>
 
   {#if round.giverHandAtEnd?.length}

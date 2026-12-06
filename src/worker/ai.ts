@@ -1,5 +1,5 @@
 // Claude comme partenaire de jeu. Claude ne reçoit que la vue filtrée de son siège :
-// quand il devine, il ne connaît ni la cible ni la main de réponses.
+// quand il devine, il ne connaît pas la cible (les mains, elles, sont publiques).
 import Anthropic from "@anthropic-ai/sdk";
 import { CLAUDE_ID, MAX_EXCHANGES, mustCall, starsAtStake, type AIDecision } from "../shared/game";
 import type { ClientAction, PlayerView, RoundView } from "../shared/types";
@@ -25,10 +25,11 @@ Règles :
 - À chaque échange (3 au maximum par manche), le devineur joue une carte question très vague (« Couleur ? »), puis le donneur répond uniquement avec une carte réponse de sa main, souvent poétique ou décalée (« la tristesse »). Ensuite le devineur écarte un sujet, ou annonce « C'est lui ! ».
 - Une réponse n'a pas besoin de décrire la cible : elle doit surtout aider à écarter un mauvais sujet. Le bon donneur cherche la carte qui sépare la cible des autres, en pensant à la façon dont son partenaire va l'interpréter, compte tenu de la question posée.
 - Étoiles : annonce juste après la 1re réponse = 3 étoiles, après la 2e = 2, après la 3e (choix forcé parmi les sujets restants) = 1. Annonce fausse ou cible écartée = 0 et fin de la manche.
-- Le devineur réfléchit à voix haute ; le donneur reste muet, seules ses cartes parlent.
+- Silence total : personne ne parle ni ne fait de signe, seules les cartes parlent.
+- Les mains sont publiques, posées face visible : chacun voit les cartes de l'autre. Le devineur sait donc quelles réponses le donneur peut jouer, et le donneur quelles questions le devineur peut poser ensuite.
 - Selon les réglages, le donneur peut un certain nombre de fois par partie (à partager entre vous deux) changer toute sa main de réponses avant de répondre.
 
-Ton style : chaleureux, joueur, un peu poétique, en français. Tes « pensées à voix haute » sont courtes (une ou deux phrases, 160 caractères au plus), adressées à ton/ta partenaire, comme si tu réfléchissais devant lui ou elle. N'y révèle jamais d'information que le devineur ne devrait pas avoir.`;
+Tu ne communiques qu'en jouant tes cartes : réponds seulement avec ton coup.`;
 
 function nameOf(view: PlayerView, id: string) {
   return id === CLAUDE_ID ? "toi (Claude)" : (view.players.find((p) => p.id === id)?.name ?? "ton partenaire");
@@ -40,7 +41,6 @@ function describeExchanges(view: PlayerView, round: RoundView): string {
     .map((ex, i) => {
       const parts = [`${i + 1}. « ${ex.question} » → ${ex.answer ? `« ${ex.answer} »` : "(pas encore de réponse)"}`];
       if (ex.swapped) parts.push("   (le donneur a changé de main avant de répondre)");
-      for (const note of ex.notes ?? []) parts.push(`   ${nameOf(view, round.guesserId)} pense : « ${note} »`);
       if (ex.action) {
         const s = round.subjects[ex.action.index].text;
         parts.push(`   → ${ex.action.type === "eliminate" ? "écarté" : "annoncé"} : ${s}`);
@@ -92,15 +92,15 @@ Sujets encore sur la table : ${quoted(subjects)}
 ${describeExchanges(view, round)}
 
 Ta main de questions : ${quoted(view.myHand)}
+Main de réponses de ${partner} (visible) : ${quoted(view.partnerHand)}
 
-Choisis la question qui a le plus de chances de faire apparaître une différence entre les sujets restants. Ajoute une courte pensée à voix haute pour ${partner}.`,
+Choisis la question qui a le plus de chances de faire apparaître une différence entre les sujets restants, compte tenu des réponses que ${partner} a en main.`,
       schema: {
         type: "object",
         properties: {
-          pensee: { type: "string", description: "Pensée à voix haute, courte, en français." },
           question: { type: "string", enum: view.myHand },
         },
-        required: ["pensee", "question"],
+        required: ["question"],
         additionalProperties: false,
       },
     };
@@ -113,7 +113,7 @@ Choisis la question qui a le plus de chances de faire apparaître une différenc
     return {
       effort: "medium",
       text: `${header}
-Tu es le DONNEUR D'INDICES. Tu restes muet : seule ta carte parle.
+Tu es le DONNEUR D'INDICES. Silence total : seule ta carte parle.
 
 La cible (secrète) : « ${target} »
 Sujets encore sur la table : ${quoted(subjects)}
@@ -121,7 +121,8 @@ Sujets encore sur la table : ${quoted(subjects)}
 ${describeExchanges(view, round)}
 
 ${partner} vient de poser la question : « ${ex.question} »
-Ta main de réponses : ${quoted(view.myHand)}
+Ta main de réponses : ${quoted(view.myHand)} (${partner} la voit aussi)
+Questions que ${partner} pourra encore poser (visibles) : ${quoted(view.partnerHand)}
 ${canSwap ? `\nTu peux aussi « changer_de_main » : défausser tes ${view.myHand.length} cartes et en piocher autant, puis répondre. Il reste ${view.swapsLeft} changement(s) de main pour toute la partie, à partager avec ${partner} : garde-les pour une main vraiment sans issue.` : ""}
 
 Choisis la carte qui, lue comme réponse à « ${ex.question} », aidera le plus ${partner} à écarter un sujet qui n'est PAS la cible (ou à reconnaître la cible), sans risquer de l'orienter vers un mauvais sujet. Pense à la façon dont ${partner} va l'interpréter.`,
@@ -144,28 +145,28 @@ Choisis la carte qui, lue comme réponse à « ${ex.question} », aidera le plus
   return {
     effort: "medium",
     text: `${header}
-Tu es le DEVINEUR. ${partner} connaît la cible et reste muet.
+Tu es le DEVINEUR. ${partner} connaît la cible ; silence total, seules les cartes parlent.
 
 Sujets encore sur la table : ${quoted(subjects)}
 Échanges de cette manche :
 ${describeExchanges(view, round)}
 
 Dernière réponse : à « ${ex.question} », ${partner} a joué « ${ex.answer} ».
+Les cartes que ${partner} avait en main et n'a PAS choisies (visibles ; les mains se complètent à la fin de l'échange) : ${quoted(view.partnerHand)}. Ce refus en dit aussi quelque chose.
 ${
   forced
     ? `C'était le dernier échange : tu dois annoncer la cible parmi ${quoted(subjects)} (${stake} étoile si c'est juste).`
     : `Tu peux « ecarter » le sujet qui correspond le moins à cette réponse (si c'était la cible : 0 étoile, fin de la manche), ou « annoncer » la cible maintenant si tu en es assez sûr : ${stake} étoile(s) si c'est juste, 0 sinon. Si tu écartes, la manche continue (${stake - 1} étoile(s) au mieux ensuite).`
 }
 
-Explique brièvement ton raisonnement à voix haute pour ${partner}, puis décide.`,
+Décide.`,
     schema: {
       type: "object",
       properties: {
-        pensee: { type: "string", description: "Pensée à voix haute, courte, en français." },
         action: { type: "string", enum: forced ? ["annoncer"] : ["ecarter", "annoncer"] },
         sujet: { type: "string", enum: subjects },
       },
-      required: ["pensee", "action", "sujet"],
+      required: ["action", "sujet"],
       additionalProperties: false,
     },
   };
@@ -180,7 +181,7 @@ export function parseMove(view: PlayerView, decision: AIDecision, raw: unknown):
   if (decision === "ask") {
     const card = str("question");
     if (!view.myHand.includes(card)) throw new AIError(`Question inconnue : ${card}`);
-    return { type: "play_question", card, note: str("pensee") };
+    return { type: "play_question", card };
   }
   if (decision === "answer") {
     if (str("action") === "changer_de_main" && view.swapsLeft > 0 && !round.exchanges.at(-1)?.swapped) {
@@ -193,7 +194,7 @@ export function parseMove(view: PlayerView, decision: AIDecision, raw: unknown):
   const index = round.subjects.findIndex((s) => !s.eliminated && s.text === str("sujet"));
   if (index < 0) throw new AIError(`Sujet inconnu : ${str("sujet")}`);
   const call = str("action") === "annoncer" || mustCall(round);
-  return { type: call ? "call" : "eliminate", index, note: str("pensee") };
+  return { type: call ? "call" : "eliminate", index };
 }
 
 // ---------------------------------------------------------------------------
@@ -252,13 +253,12 @@ export class FakePlayer implements AIPlayer {
     const pick = <T>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
     const subjects = visibleSubjects(round);
     if (decision === "ask") {
-      return parseMove(view, decision, { question: pick(view.myHand), pensee: "Voyons voir… (faux Claude de test)" });
+      return parseMove(view, decision, { question: pick(view.myHand) });
     }
     if (decision === "answer") return parseMove(view, decision, { action: "repondre", carte: pick(view.myHand) });
     return parseMove(view, decision, {
       action: mustCall(round) ? "annoncer" : "ecarter",
       sujet: pick(subjects),
-      pensee: "Hmm, je tente ma chance. (faux Claude de test)",
     });
   }
 }

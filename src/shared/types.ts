@@ -33,8 +33,6 @@ export interface Exchange {
   /** Le donneur a changé de main avant de répondre. */
   swapped: boolean;
   action?: GuessAction;
-  /** Ce que le devineur pense à voix haute (écrit), dans les parties avec Claude. */
-  notes?: string[];
 }
 
 export type OutcomeType = "correct" | "wrong" | "eliminated_target";
@@ -111,11 +109,11 @@ export interface GameState {
 export type ClientAction =
   | { type: "start" }
   | { type: "set_settings"; settings: Partial<Settings> }
-  | { type: "play_question"; card: string; note?: string }
+  | { type: "play_question"; card: string }
   | { type: "play_answer"; card: string }
   | { type: "swap_hand" }
-  | { type: "eliminate"; index: number; note?: string }
-  | { type: "call"; index: number; note?: string }
+  | { type: "eliminate"; index: number }
+  | { type: "call"; index: number }
   | { type: "retry_ai" }
   | { type: "next_round" }
   | { type: "restart" }
@@ -146,6 +144,8 @@ export interface PlayerView {
   myRole: Role | null;
   /** Main du joueur dans son rôle actuel (réponses pour le donneur, questions pour le devineur). */
   myHand: string[];
+  /** Main du partenaire, posée face visible sur la table (les mains sont publiques). */
+  partnerHand: string[];
   current: RoundView | null;
   history: RoundView[];
   settings: Settings;

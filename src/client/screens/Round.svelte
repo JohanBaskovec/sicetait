@@ -20,12 +20,10 @@
   const forced = $derived(mustCall(round));
   const lastExchange = $derived(round.exchanges.at(-1));
 
-  const partnerIsClaude = $derived(view.vsClaude);
+  const partnerName = $derived(isGiver ? guesserName : giverName);
   const claudeThinking = $derived(view.aiTurn && !view.aiError);
 
   let selected = $state<string | null>(null);
-  /** Pensée écrite du devineur humain, lue par Claude. */
-  let note = $state("");
   let confirm = $state<{ type: "eliminate" | "call"; index: number } | null>(null);
   let confirmSwap = $state(false);
   /** Au-delà de 4 sujets, grille compacte : on touche un sujet pour choisir l'action. */
@@ -91,10 +89,9 @@
     send(
       isGiver
         ? { type: "play_answer", card: selected }
-        : { type: "play_question", card: selected, ...(note.trim() ? { note } : {}) },
+        : { type: "play_question", card: selected },
     );
     selected = null;
-    if (!isGiver) note = "";
   }
 
   /** Action choisie dans la boîte de choix (grille compacte). */
@@ -107,9 +104,8 @@
   }
 
   function doConfirm() {
-    if (confirm) send({ type: confirm.type, index: confirm.index, ...(note.trim() ? { note } : {}) });
+    if (confirm) send({ type: confirm.type, index: confirm.index });
     confirm = null;
-    note = "";
   }
 </script>
 
@@ -156,10 +152,26 @@
   {/if}
 
   <section class="thread" bind:this={threadEl}>
-    <Exchanges {round} {giverName} {guesserName} meIsGiver={isGiver} />
+    <Exchanges {round} {giverName} meIsGiver={isGiver} />
   </section>
 
   <footer class="hand-area" class:giver={isGiver} class:compact={!handActive} bind:clientHeight={footerHeight}>
+    {#if view.partnerHand.length}
+      <section class="partner-hand" aria-label="Main de {partnerName}, face visible">
+        <h2>Main de {partnerName}</h2>
+        <div class="cards">
+          {#each view.partnerHand as card (card)}
+            <div in:slideCard={{ y: -16 }}>
+              {#if isGiver}
+                <QuestionCard text={card} size="sm" />
+              {:else}
+                <AnswerCard text={card} size="sm" />
+              {/if}
+            </div>
+          {/each}
+        </div>
+      </section>
+    {/if}
     {#if isGiver}
       <div class="hand answers" aria-label="Ta main de réponses">
         {#each view.myHand as card (card)}
@@ -187,9 +199,7 @@
           <button class="btn btn-primary grow" disabled={!selected} onclick={playSelected}>Jouer</button>
         </div>
       {/if}
-      <p class="reminder">
-        🤫 Tu es muet, seules tes cartes parlent.{partnerIsClaude ? " Claude, lui, pense à voix haute." : ""}
-      </p>
+      <p class="reminder">🤫 Pas un mot, pas un geste.</p>
     {:else}
       <div class="hand questions" aria-label="Ta main de questions">
         {#each view.myHand as card (card)}
@@ -202,27 +212,10 @@
           </div>
         {/each}
       </div>
-      {#if partnerIsClaude && (view.phase === "awaiting_question" || view.phase === "awaiting_guess")}
-        <label class="sr-only" for="note">Pense à voix haute</label>
-        <input
-          id="note"
-          class="field note"
-          bind:value={note}
-          maxlength="280"
-          autocomplete="off"
-          placeholder="Pense à voix haute… (Claude te lit)"
-        />
-      {/if}
       {#if view.phase === "awaiting_question"}
         <button class="btn btn-primary btn-block" disabled={!selected} onclick={playSelected}>Poser cette question</button>
       {/if}
-      <p class="reminder">
-        {#if partnerIsClaude}
-          💭 Écris ce que tu penses avant de jouer : Claude en tient compte pour choisir sa carte.
-        {:else}
-          💭 Réfléchis à voix haute : ça aide {giverName} à choisir sa prochaine carte.
-        {/if}
-      </p>
+      <p class="reminder">🤫 Pas un mot, pas un geste.</p>
     {/if}
   </footer>
 </main>
@@ -401,9 +394,26 @@
     margin: 0;
     font-size: 15px;
   }
-  .note {
-    min-height: 48px;
-    font-size: 16px;
+  .partner-hand h2 {
+    margin: 0 0 2px;
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .partner-hand .cards {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    margin: 0 -16px;
+    padding: 2px 16px;
+    scrollbar-width: none;
+  }
+  .partner-hand .cards::-webkit-scrollbar {
+    display: none;
+  }
+  .partner-hand .cards > div {
+    flex: none;
   }
   .stake {
     font-size: 15px;
@@ -417,7 +427,7 @@
     position: sticky;
     bottom: 0;
     padding: 12px 16px max(12px, env(safe-area-inset-bottom));
-    background: linear-gradient(to top, var(--bg) 80%, transparent);
+    background: linear-gradient(to top, var(--bg) calc(100% - 12px), transparent);
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -444,6 +454,10 @@
   }
   .answers > div {
     scroll-snap-align: start;
+  }
+  /* Cartes un peu moins hautes : la main du partenaire partage la zone du bas. */
+  .answers :global(.a.md) {
+    min-height: 112px;
   }
   .row {
     display: flex;

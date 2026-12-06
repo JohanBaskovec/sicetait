@@ -35,7 +35,6 @@ export const DEFAULT_SETTINGS: Settings = PRESETS.normal;
 /** Réglages des parties créées avant l'arrivée des réglages. */
 const LEGACY_SETTINGS: Settings = PRESETS.doux;
 export const MAX_NAME_LENGTH = 24;
-export const MAX_NOTE_LENGTH = 280;
 export const CLAUDE_ID = "claude";
 export const CLAUDE_NAME = "Claude";
 
@@ -123,11 +122,6 @@ export function createClaudeGame(code: string, now: number, rng: Rng, data: Card
   g.vsClaude = true;
   addPlayer(g, { id: CLAUDE_ID, name: CLAUDE_NAME, ai: true });
   return g;
-}
-
-function addNote(ex: { notes?: string[] }, note: string | undefined) {
-  const n = note?.replace(/\s+/g, " ").trim().slice(0, MAX_NOTE_LENGTH);
-  if (n) (ex.notes ??= []).push(n);
 }
 
 export type AIDecision = "ask" | "answer" | "guess";
@@ -311,9 +305,7 @@ export function applyAction(
       if (role !== "guesser") throw new GameError("C'est au devineur de poser une question.");
       if (!removeCard(handsOf(state, playerId).questions, action.card)) throw new GameError("Cette carte n'est pas dans ta main.");
       d.questionDiscard.push(action.card);
-      const exchange: Round["exchanges"][number] = { question: action.card, answer: null, swapped: false };
-      addNote(exchange, action.note);
-      round.exchanges.push(exchange);
+      round.exchanges.push({ question: action.card, answer: null, swapped: false });
       state.phase = "awaiting_answer";
       return;
     }
@@ -354,7 +346,6 @@ export function applyAction(
       if (action.type === "eliminate" && mustCall(round)) {
         throw new GameError("Dernier échange : choisis la cible parmi les deux sujets restants.");
       }
-      addNote(ex, action.note);
 
       if (action.type === "eliminate") {
         ex.action = { type: "eliminate", index: action.index };
@@ -420,7 +411,7 @@ function roundView(round: Round, viewerId: string, finished: boolean): RoundView
     guesserId: round.guesserId,
     subjects: round.subjects.map((s) => ({ ...s })),
     targetIndex: revealTarget ? round.targetIndex : null,
-    exchanges: round.exchanges.map((e) => ({ ...e, action: e.action && { ...e.action }, notes: e.notes?.slice() })),
+    exchanges: round.exchanges.map((e) => ({ ...e, action: e.action && { ...e.action } })),
     outcome: round.outcome ? { ...round.outcome } : null,
     giverHandAtEnd: finished && round.giverHandAtEnd ? round.giverHandAtEnd.slice() : null,
   };
@@ -430,11 +421,14 @@ export function viewFor(state: GameState, viewerId: string, connected: Set<strin
   const round = state.current;
   const role = roleOf(state, viewerId);
   const finished = state.phase === "round_end";
-  const hands = state.hands[viewerId];
-  let myHand: string[] = [];
-  if (round && hands && !finished) {
-    myHand = role === "giver" ? hands.answers.slice() : role === "guesser" ? hands.questions.slice() : [];
-  }
+  // Les mains sont publiques : chacun voit aussi celle de son partenaire (jamais la cible).
+  const handFor = (id: string): string[] => {
+    const r = roleOf(state, id);
+    const h = state.hands[id];
+    if (!round || !h || finished) return [];
+    return r === "giver" ? h.answers.slice() : r === "guesser" ? h.questions.slice() : [];
+  };
+  const partner = state.players.find((p) => p.id !== viewerId);
   return {
     code: state.code,
     meId: viewerId,
@@ -446,7 +440,8 @@ export function viewFor(state: GameState, viewerId: string, connected: Set<strin
     totalStars: totalStars(state),
     maxStars: MAX_STARS,
     myRole: state.phase === "game_end" ? null : role,
-    myHand,
+    myHand: handFor(viewerId),
+    partnerHand: partner ? handFor(partner.id) : [],
     current: round ? roundView(round, viewerId, finished) : null,
     history: state.history.map((r) => roundView(r, viewerId, true)),
     settings: { ...settingsOf(state) },

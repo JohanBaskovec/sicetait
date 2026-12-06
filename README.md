@@ -17,7 +17,9 @@ Le donneur d'indices connaît la cible parmi plusieurs sujets ; le devineur pose
   une neuve.
 - **Changement de main** : avant de répondre, le donneur peut défausser toute sa main et en piocher une
   nouvelle, puis répondre normalement. Le nombre de changements est fixé pour la partie, à partager.
-- Le devineur **réfléchit à voix haute** ; le donneur reste **muet**.
+- **Silence total** : personne ne parle ni ne fait de signe, seules les cartes parlent.
+- **Mains publiques** : les mains sont posées face visible, chacun voit celle de l'autre. Les cartes jouées
+  s'alignent sur la table : question, réponse, question, réponse…
 
 Les règles complètes sont aussi dans l'application (bouton « ? »).
 
@@ -39,12 +41,11 @@ Au-delà de 4 sujets, l'écran passe en grille compacte (on touche un sujet pour
 ## Jouer avec Claude
 
 Un joueur peut lancer une partie avec Claude comme partenaire (bouton « Jouer avec Claude » à l'accueil).
-Claude joue les deux rôles en alternance. Quand il devine, il écrit ses pensées à voix haute ; quand c'est
-l'humain qui devine, il peut écrire les siennes dans un petit champ, que Claude lit avant de répondre.
+Claude joue les deux rôles en alternance, avec les mêmes règles : il ne communique que par ses cartes et voit
+la main de son partenaire, comme son partenaire voit la sienne.
 
 Le Durable Object `GameRoom` fait jouer Claude via l'API Anthropic (`src/worker/ai.ts`), en sorties JSON
-structurées. Claude ne reçoit que la vue de son siège : quand il devine, il ne connaît ni la cible ni la
-main de réponses. Son tour est déclenché par une alarme du Durable Object, avec 3 tentatives automatiques
+structurées. Claude ne reçoit que la vue de son siège : quand il devine, il ne connaît pas la cible. Son tour est déclenché par une alarme du Durable Object, avec 3 tentatives automatiques
 puis un bouton « Réessayer ».
 
 - **Clé API** : secret `ANTHROPIC_API_KEY` du Worker (dashboard → Settings → Variables and Secrets,
@@ -65,7 +66,7 @@ puis un bouton « Réessayer ».
 - **Cartes** : `src/data/cards.fr.json`
 
 Le serveur est la seule source de vérité : il tire le hasard, valide chaque coup et n'envoie à chaque
-joueur que ce qu'il a le droit de voir (le devineur ne reçoit jamais la cible ni la main de réponses).
+joueur que ce qu'il a le droit de voir (le devineur ne reçoit jamais la cible ; les mains, elles, sont publiques).
 
 ## Développement
 

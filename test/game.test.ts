@@ -229,18 +229,17 @@ describe("partie", () => {
 });
 
 describe("informations privées", () => {
-  it("le devineur ne voit ni la cible ni les réponses ; le donneur ne voit pas les questions", () => {
+  it("le devineur ne voit pas la cible ; les mains sont publiques", () => {
     const { g, rng } = newStartedGame();
     const vg = viewFor(g, guesser(g));
     const vd = viewFor(g, giver(g));
     expect(vg.current!.targetIndex).toBeNull();
+    expect(JSON.stringify(vg)).not.toContain('"targetIndex":' + g.current!.targetIndex);
     expect(vg.myHand).toEqual(g.hands[guesser(g)].questions);
-    const serializedGuesser = JSON.stringify(vg);
-    for (const a of g.hands[giver(g)].answers) expect(serializedGuesser).not.toContain(a);
+    expect(vg.partnerHand).toEqual(g.hands[giver(g)].answers);
     expect(vd.current!.targetIndex).toBe(g.current!.targetIndex);
     expect(vd.myHand).toEqual(g.hands[giver(g)].answers);
-    const serializedGiver = JSON.stringify(vd);
-    for (const q of g.hands[guesser(g)].questions) expect(serializedGiver).not.toContain(q);
+    expect(vd.partnerHand).toEqual(g.hands[guesser(g)].questions);
 
     ask(g, rng);
     answer(g, rng);

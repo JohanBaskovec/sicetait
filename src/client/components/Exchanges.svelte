@@ -7,9 +7,8 @@
   let {
     round,
     giverName,
-    guesserName = "",
     meIsGiver = false,
-  }: { round: RoundView; giverName: string; guesserName?: string; meIsGiver?: boolean } = $props();
+  }: { round: RoundView; giverName: string; meIsGiver?: boolean } = $props();
   const who = $derived(meIsGiver ? "Tu" : giverName);
 </script>
 
@@ -33,12 +32,6 @@
             </span>
           {/if}
         </div>
-        {#each ex.notes ?? [] as note, j (j)}
-          <blockquote class="bubble" in:slideCard={{ y: 8 }}>
-            <p>{note}</p>
-            {#if guesserName}<cite>— {guesserName}</cite>{/if}
-          </blockquote>
-        {/each}
         {#if ex.swapped && ex.answer}
           <p class="note">↻ main changée avant de répondre</p>
         {/if}
@@ -93,29 +86,6 @@
     color: var(--muted);
     font-style: italic;
     animation: breathe 1.8s ease-in-out infinite;
-  }
-  .bubble {
-    position: relative;
-    margin: 10px 0 0;
-    padding: 8px 12px;
-    max-width: 92%;
-    border-radius: 4px 14px 14px 14px;
-    background: var(--surface);
-    border: 1.5px solid var(--line);
-    font-family: var(--serif);
-    font-style: italic;
-    font-size: 16px;
-  }
-  .bubble p {
-    margin: 0;
-  }
-  .bubble cite {
-    display: block;
-    margin-top: 2px;
-    font-family: var(--sans);
-    font-style: normal;
-    font-size: 13px;
-    color: var(--muted);
   }
   .note {
     margin: 6px 0 0;

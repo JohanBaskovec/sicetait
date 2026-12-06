@@ -48,24 +48,20 @@ describe("tour de Claude", () => {
     const other = claudeGame("guesser");
     expect(pendingAI(other.g)).toBe("ask");
   });
-
-  it("les pensées de l'humain sont gardées avec l'échange", () => {
-    const { g, rng } = claudeGame("giver");
-    humanAsk(g, rng);
-    applyAction(g, CLAUDE_ID, { type: "play_answer", card: g.hands[CLAUDE_ID].answers[0] }, rng);
-    const wrong = g.current!.subjects.findIndex((_, i) => i !== g.current!.targetIndex);
-    applyAction(g, "h", { type: "eliminate", index: wrong, note: "  bleu…   la baleine ?  " }, rng);
-    expect(g.current!.exchanges[0].notes).toEqual(["bleu… la baleine ?"]);
-  });
 });
 
 describe("prompts", () => {
-  it("le devineur Claude ne reçoit ni la cible ni la main du donneur", () => {
+  it("le devineur Claude ne reçoit pas la cible mais voit la main du donneur", () => {
     const { g } = claudeGame("guesser");
     const prompt = buildPrompt(viewFor(g, CLAUDE_ID), "ask");
     expect(prompt.text).not.toContain("secrète");
-    for (const card of g.hands.h.answers) expect(prompt.text).not.toContain(card);
-    expect(prompt.schema).toMatchObject({ properties: { question: { enum: g.hands[CLAUDE_ID].questions } } });
+    for (const card of g.hands.h.answers) expect(prompt.text).toContain(card);
+    expect(prompt.schema).toEqual({
+      type: "object",
+      properties: { question: { type: "string", enum: g.hands[CLAUDE_ID].questions } },
+      required: ["question"],
+      additionalProperties: false,
+    });
   });
 
   it("le donneur Claude reçoit la cible, la question et sa main", () => {
@@ -76,22 +72,23 @@ describe("prompts", () => {
     expect(prompt.text).toContain(`La cible (secrète) : « ${target} »`);
     expect(prompt.text).toContain(g.current!.exchanges[0].question);
     expect(prompt.text).toContain("changer_de_main");
+    for (const q of g.hands.h.questions) expect(prompt.text).toContain(q);
   });
 
   it("parseMove refuse une carte hors de la main et force l'annonce au dernier échange", () => {
     const { g, rng } = claudeGame("guesser");
     const view = () => viewFor(g, CLAUDE_ID);
-    expect(() => parseMove(view(), "ask", { question: "Inventée ?", pensee: "" })).toThrow();
+    expect(() => parseMove(view(), "ask", { question: "Inventée ?" })).toThrow();
     for (let i = 0; i < 3; i++) {
-      applyAction(g, CLAUDE_ID, parseMove(view(), "ask", { question: g.hands[CLAUDE_ID].questions[0], pensee: "hmm" }), rng);
+      applyAction(g, CLAUDE_ID, parseMove(view(), "ask", { question: g.hands[CLAUDE_ID].questions[0] }), rng);
       applyAction(g, "h", { type: "play_answer", card: g.hands.h.answers[0] }, rng);
       if (i < 2) {
         const wrong = g.current!.subjects.find((s, j) => !s.eliminated && j !== g.current!.targetIndex)!.text;
-        applyAction(g, CLAUDE_ID, parseMove(view(), "guess", { action: "ecarter", sujet: wrong, pensee: "" }), rng);
+        applyAction(g, CLAUDE_ID, parseMove(view(), "guess", { action: "ecarter", sujet: wrong }), rng);
       }
     }
     const remaining = g.current!.subjects.find((s) => !s.eliminated)!.text;
-    const move = parseMove(view(), "guess", { action: "ecarter", sujet: remaining, pensee: "" });
+    const move = parseMove(view(), "guess", { action: "ecarter", sujet: remaining });
     expect(move.type).toBe("call");
     expect(buildPrompt(view(), "guess").schema).toMatchObject({ properties: { action: { enum: ["annoncer"] } } });
   });
